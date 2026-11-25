@@ -61,7 +61,21 @@
 #    ./run.sh --winecfg       open winecfg in the prefix (driver/overrides)
 #    ./run.sh --direct        run the title exe without VIctory (will fail)
 #    ./run.sh --victory PATH  use a specific victory.exe
+#    ./run.sh --debug         verbose GPU/loader diagnostics (see below)
 #    ./run.sh -- ARGS...      pass ARGS to the title
+#
+#  DEBUGGING
+#    Proton keeps its own log off unless PROTON_LOG=1; this script sets
+#    PROTON_LOG=0 by default, so ~/steam-<appid>.log is not written. --debug
+#    turns it on and also exports VKD3D_DEBUG=warn,
+#    VKD3D_CONFIG=breadcrumbs and VICTORY_D3D12_DEBUG=1 (the last one needs
+#    the diagnostics build: cargo xwin build --profile diag -p victory
+#    --features diagnostics).
+#
+#    victory.exe is a Windows console program: its stdout does not reach this
+#    terminal. Wine's own stderr (VKD3D_DEBUG, err:/warn: lines) does.
+#    VIctory writes failures to state/data/<title id>/crashes.log and its
+#    per-frame dump to state/data/<title id>/temp/.
 #
 # =============================================================================
 
@@ -108,7 +122,8 @@ LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
 # Wayland window driver (this desktop is niri/Wayland). Set 0 to use XWayland.
 USE_WAYLAND="${USE_WAYLAND:-1}"
 
-# Write Proton's own log to ~/steam-<appid>.log (very verbose).
+# Proton's own log (~/steam-<appid>.log). Off by default: it is verbose and
+# grows quickly. --debug forces it on. Set 1 here to always keep it.
 PROTON_LOG="${PROTON_LOG:-0}"
 
 # MangoHud overlay (needs the `mangohud` package). On by default.
@@ -154,6 +169,7 @@ MODE=auto
 DRY_RUN=0
 CHECK_ONLY=0
 WINE_CFG=0
+DEBUG_MODE=0
 TITLE_ARGS=()
 
 log()  { printf '\033[1;34m[run]\033[0m %s\n' "$*"; }
@@ -163,7 +179,8 @@ die()  { printf '\033[1;31m[run] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 trap 'die "failed at line $LINENO (command: $BASH_COMMAND)"' ERR
 
 usage() {
-    sed -n '2,66p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    awk 'NR > 1 { if ($0 ~ /^set -Eeuo pipefail/) exit; sub(/^# ?/, ""); print }' \
+        "${BASH_SOURCE[0]}"
     exit 0
 }
 
@@ -181,6 +198,7 @@ parse_args() {
             --check)       CHECK_ONLY=1 ;;
             --dry-run)     DRY_RUN=1 ;;
             --winecfg)     WINE_CFG=1 ;;
+            --debug)       DEBUG_MODE=1 ;;
             --direct)      MODE=direct ;;
             --victory)     shift; [[ ${1:-} ]] || die "--victory needs a path"; VICTORY_EXE=$1 ;;
             --)            shift; TITLE_ARGS+=("$@"); break ;;
@@ -265,6 +283,15 @@ setup_environment() {
             ENABLE_MANGOHUD=0
         fi
     fi
+
+    # --- --debug: name the command behind a GPU fault -----------------------
+    if [[ $DEBUG_MODE == 1 ]]; then
+        export PROTON_LOG=1
+        export VKD3D_DEBUG="${VKD3D_DEBUG:-warn}"
+        export VKD3D_CONFIG="${VKD3D_CONFIG:+$VKD3D_CONFIG,}breadcrumbs"
+        export VICTORY_D3D12_DEBUG=1
+        export VICTORY_LOG="${VICTORY_LOG:-debug}"
+    fi
 }
 
 build_command() {
@@ -295,6 +322,7 @@ print_plan() {
     log "VIctory    : $([[ $MODE == victory ]] && echo "$VICTORY_EXE" || echo 'not used (direct mode)')"
     log "Console    : $CONSOLE"
     log "MangoHud   : $([[ $ENABLE_MANGOHUD == 1 ]] && echo 'on' || echo 'off')"
+    log "Debug      : $([[ $DEBUG_MODE == 1 ]] && echo "on (PROTON_LOG=1, VKD3D_DEBUG=${VKD3D_DEBUG:-warn}, VKD3D_CONFIG=${VKD3D_CONFIG:-}, VICTORY_D3D12_DEBUG=1)" || echo 'off')"
     log "State      : $STATE_DIR"
     log "Log        : $LOG_FILE"
     printf '[run] Command  :'
