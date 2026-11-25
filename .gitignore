@@ -1,0 +1,15 @@
+# Proton compatdata / Wine prefix: large and machine-specific.
+/pfx/
+
+# VIctory shader + pipeline cache, the title's saves/settings, crash dumps.
+/state/
+
+# One log per launch (see run.sh LOG_DIR).
+/logs/
+
+# Host binaries are build outputs; see README "Building victory.exe".
+/victory/*.exe
+
+# Stray logs and dumps.
+*.log
+*.dmp
