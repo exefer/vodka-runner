@@ -122,7 +122,7 @@ PROTON_DIR="${PROTON_DIR:-$HOME/.local/share/Steam/compatibilitytools.d/proton-w
 STEAM_DIR="${STEAM_DIR:-$HOME/.local/share/Steam}"
 
 # The retail game folder (immutable on this machine).
-GAME_DIR="${GAME_DIR:-/home/exefer/Games/GTA6.Xbox.v1.0.2.1}"
+GAME_DIR="${GAME_DIR:-$HOME/Games/GTA6.Xbox.v1.0.2.1}"
 
 # The title executable inside GAME_DIR.
 GAME_EXE="${GAME_EXE:-game_scarlett_master.exe}"
