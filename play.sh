@@ -445,9 +445,9 @@ check_environment() {
         local nice
         nice=$(ulimit -He)
         if [[ $nice != unlimited ]] && (( nice <= 20 )); then
-            warn "thread priorities are capped (RLIMIT_NICE hard = $nice); the"
-            warn "title's threads cannot be raised above ours. For a little less"
-            warn "frame time: sudo usermod -aG gamemode $USER  (then log in again)"
+            warn "thread priorities are capped (RLIMIT_NICE hard = $nice); Wine"
+            warn "cannot raise the title's threads. Raise the hard limit above 20"
+            warn "(limits.conf or systemd LimitNICE=), then log in again."
         fi
     fi
 }
