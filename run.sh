@@ -6,7 +6,7 @@
 #
 #  WHAT THIS DOES
 #    Starts the retail title `game_scarlett_master.exe` on Linux with
-#    Proton "Wineland" 11.0-20261124 and a Wine prefix kept in ./pfx.
+#    Proton "Wineland" 11.0-20261124 and a Wine prefix kept in ./prefix.
 #
 #  WHY THERE IS A "VIctory" STEP
 #    The retail exe is an Xbox GDK title. It imports console-only system
@@ -15,11 +15,11 @@
 #        xmem.dll  d3d12_xs.dll  chad.dll  xg_xs.dll  xapu.dll
 #        XCRDAPI.dll  AcpHal.dll  XboxBvhBuilder.dll ...
 #
-#    VIctory (https://github.com/Belobug/VIctory-Belobug-AMD) is the host
-#    that supplies those libraries and runs the title's x86-64 code. So the
-#    real command line is:
+#    VIctory (https://git.exefer.xyz/archive/CGBJ) is the host that supplies
+#    those libraries and runs the title's x86-64 code. So the real command
+#    line is:
 #
-#        proton run victory.exe run <game exe> --execute --console series-x
+#        proton runinprefix victory.exe run <game exe> --console series-x --execute
 #
 #    and the D3D12 calls VIctory makes are translated by vkd3d-proton into
 #    Vulkan. Without victory.exe this script can only run the raw exe, which
@@ -27,31 +27,41 @@
 #    (Wine exit status 53). That mode is kept for diagnostics only.
 #
 #  QUICK START
-#    1. Put victory.exe in ./victory/victory.exe (or set VICTORY_EXE below).
-#    2. Run:  ./run.sh
-#    3. Everything is logged to ./logs/run-<date>.log
+#    1. Put the CGBJ host in ./victory/victory.exe (./build-victory.sh
+#       builds it; see README.md).
+#    2. ./run.sh --check     validate paths, print the plan
+#    3. ./run.sh             launch
 #
-#    First launch after a build translates shaders and builds ~2,500
-#    pipelines: the loading screen can sit still, with sound, for minutes.
-#    Later launches are faster because the shader cache is reused.
+#    First launch after a build translates shaders and builds pipelines: the
+#    loading screen can sit still, with sound, for minutes. Later launches are
+#    faster because state/cache is reused.
 #
-#  NOTE ABOUT THIS MACHINE
-#    The game folder is marked immutable (chattr +i) on every file and on the
-#    folder itself, so nothing can be created inside it -- not ./pfx, not a
-#    log. By default the prefix therefore lives in ./pfx next to *this*
-#    script. To put it literally in the game folder instead:
+#  PREFIX AND STATE
+#    PREFIX_DIR is Proton's "compatdata" folder. Proton always puts the real
+#    Wine prefix one level down, in $PREFIX_DIR/pfx -- so this script's
+#    default ./prefix contains the Wine prefix ./prefix/pfx. The game folder
+#    is immutable (chattr +i), so nothing is written there.
 #
-#        sudo chattr -i "/home/exefer/Games/GTA6.Xbox.v1.0.2.1-CYBERLEEK"
-#        PREFIX_DIR="/home/exefer/Games/GTA6.Xbox.v1.0.2.1-CYBERLEEK/pfx" ./run.sh
+#    STATE_DIR holds VIctory's shader cache and the title's saves/settings,
+#    so both survive deleting the prefix.
 #
-#    (Proton always creates the actual Wine prefix one level down, so a
-#    PREFIX_DIR of .../pfx becomes .../pfx/pfx. See PREFIX_DIR below.)
+#  LOGGING
+#    The title is started with `proton runinprefix`, not `proton run`:
+#    `run` hands the exe to Proton's steam.exe shim, which detaches stdio
+#    into a separate Wine console. runinprefix keeps this terminal's stdio,
+#    so Proton, Wine and victory.exe all write to the same place --
+#    logs/run-<date>.log and the terminal. NO_COLOR=1 keeps the log plain.
+#
+#    The script `exec`s the title at the end. That replaces this shell, so
+#    the exit status is the title's and there is no teardown code to keep in
+#    sync with anything.
 #
 #  EDITING
 #    Everything you are likely to change is in the CONFIG block below.
 #    Each value can also be overridden from the environment, e.g.
 #
-#        ENABLE_MANGOHUD=1 ./run.sh
+#        ENABLE_MANGOHUD=0 ./run.sh
+#        CONSOLE=series-x ./run.sh
 #        VICTORY_EXE=/path/to/victory.exe ./run.sh
 #
 #  COMMAND LINE
@@ -65,65 +75,65 @@
 #    ./run.sh -- ARGS...      pass ARGS to the title
 #
 #  DEBUGGING
-#    Proton keeps its own log off unless PROTON_LOG=1; this script sets
-#    PROTON_LOG=0 by default, so ~/steam-<appid>.log is not written. --debug
-#    turns it on and also exports VKD3D_DEBUG=warn,
-#    VKD3D_CONFIG=breadcrumbs and VICTORY_D3D12_DEBUG=1 (the last one needs
-#    the diagnostics build: cargo xwin build --profile diag -p victory
-#    --features diagnostics).
+#    --debug exports VKD3D_DEBUG=warn, VKD3D_CONFIG=breadcrumbs,
+#    VICTORY_D3D12_DEBUG=1 and VICTORY_LOG=debug. The last two need the
+#    diagnostics build:
 #
-#    victory.exe is a Windows console program: its stdout does not reach this
-#    terminal. Wine's own stderr (VKD3D_DEBUG, err:/warn: lines) does.
-#    VIctory writes failures to state/data/<title id>/crashes.log and its
-#    per-frame dump to state/data/<title id>/temp/.
+#        cargo xwin build --profile diag -p victory --features diagnostics \
+#            --target x86_64-pc-windows-msvc
+#
+#    Proton's own environment dump is separate: PROTON_LOG=1 ./run.sh writes
+#    it to logs/steam-0.log. VIctory's failure reports stay in
+#    state/data/<title id>/crashes.log and state/data/<title id>/temp/.
 #
 # =============================================================================
 
 set -Eeuo pipefail
 
-# Folder this script lives in (also the default home for ./pfx and ./logs).
+# Folder this script lives in (also the default home for prefix/, state/, logs/).
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # -----------------------------------------------------------------------------
 # CONFIG -- edit me
 # -----------------------------------------------------------------------------
 
-# Proton build to use. Leave empty to auto-pick the newest proton-wineland-*.
+# Proton build to use. Empty => auto-pick the newest proton-wineland-*.
 PROTON_DIR="${PROTON_DIR:-$HOME/.local/share/Steam/compatibilitytools.d/proton-wineland-11.0-20261124-x86_64_v3}"
 
 # A Steam installation (Proton uses it to find its runtime).
 STEAM_DIR="${STEAM_DIR:-$HOME/.local/share/Steam}"
 
-# The retail game folder (read-only on this machine).
-GAME_DIR="${GAME_DIR:-/home/exefer/Games/GTA6.Xbox.v1.0.2.1-CYBERLEEK}"
+# The retail game folder (immutable on this machine).
+GAME_DIR="${GAME_DIR:-/home/exefer/Games/GTA6.Xbox.v1.0.2.1}"
 
 # The title executable inside GAME_DIR.
 GAME_EXE="${GAME_EXE:-game_scarlett_master.exe}"
 
 # VIctory host executable. Empty or missing => direct mode (diagnostic only).
-# Default: ./victory/victory.exe next to this script.
 VICTORY_EXE="${VICTORY_EXE:-$SCRIPT_DIR/victory/victory.exe}"
 
-# Proton "compatdata" folder. Proton puts the real Wine prefix in $PREFIX_DIR/pfx.
-# Empty => $GAME_DIR/pfx if the game folder is writable, else ./pfx next to
-# this script. Relative paths are resolved against the current directory.
-PREFIX_DIR="${PREFIX_DIR:-}"
+# Proton "compatdata" folder; the Wine prefix is $PREFIX_DIR/pfx.
+# Relative paths are resolved against the current directory.
+PREFIX_DIR="${PREFIX_DIR:-$SCRIPT_DIR/prefix}"
 
-# Console profile passed to VIctory: "series-x" (full) or "series-s".
-CONSOLE="${CONSOLE:-series-x}"
-
-# Where VIctory keeps its shader cache and the title's saves/settings.
+# VIctory's shader cache and the title's saves/settings.
 STATE_DIR="${STATE_DIR:-$SCRIPT_DIR/state}"
 
-# Where this script writes its logs.
+# One log per launch.
 LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
+
+# Console profile the title sees: "series-x" (works here) or "series-s" (what
+# Play-VIctory.cmd uses). Series S presents two planes; its composer fails
+# under vkd3d-proton on this machine (D3DERR_INVALIDCALL 0x8876086C) and the
+# window stays black, so the default is Series X.
+CONSOLE="${CONSOLE:-series-x}"
 
 # ---- Proton / Wine toggles --------------------------------------------------
 # Wayland window driver (this desktop is niri/Wayland). Set 0 to use XWayland.
 USE_WAYLAND="${USE_WAYLAND:-1}"
 
-# Proton's own log (~/steam-<appid>.log). Off by default: it is verbose and
-# grows quickly. --debug forces it on. Set 1 here to always keep it.
+# Proton's own verbose log (logs/steam-<appid>.log). Off by default: it is
+# large and only repeats the environment. Set 1 to keep it.
 PROTON_LOG="${PROTON_LOG:-0}"
 
 # MangoHud overlay (needs the `mangohud` package). On by default.
@@ -139,27 +149,60 @@ MANGOHUD_CONFIG="${MANGOHUD_CONFIG:-}"
 # Feral GameMode (needs gamemode installed).
 ENABLE_GAMEMODE="${ENABLE_GAMEMODE:-0}"
 
-# Enable DXR ray tracing in vkd3d-proton. The fork replaces the title's
-# ray-traced indirect light with a constant, so this is normally not useful.
+# Enable DXR ray tracing in vkd3d-proton. CGBJ normally stands in for the
+# title's ray-traced indirect light, so this is off.
 VKD3D_DXR="${VKD3D_DXR:-0}"
 
 # Force the D3D12 feature level reported by vkd3d-proton (e.g. 12_2).
 # Empty = let vkd3d-proton decide.
 VKD3D_FEATURE_LEVEL_OVERRIDE="${VKD3D_FEATURE_LEVEL_OVERRIDE:-}"
 
-# ---- VIctory toggles (see the fork's README) --------------------------------
-# Ambient light standing in for the missing ray-traced indirect light
-# (0.6 default; 0 = none; "off" = keep the title's own output).
-VICTORY_AMBIENT="${VICTORY_AMBIENT:-0.6}"
+# ---- VIctory settings (CGBJ "pareto residency" profile) ---------------------
+# These are the values from Play-VIctory.cmd in the CGBJ checkout, so a Linux
+# run asks for the same thing as the Windows launcher. They are exported only
+# when you have not already set the same variable in the environment.
+#
+# Every switch is described where CGBJ reads it; the important ones:
+#   VICTORY_AMBIENT_AIR / VICTORY_AMBIENT   stand-in indirect light (1.5 / 0.8)
+#   VICTORY_THIN / VICTORY_JOIN_PARTS       list calls off the title's threads
+#   VICTORY_RELAY / VICTORY_RELAY_COPY      write results back beside the guards
+#   VICTORY_CARD_STEPS / VICTORY_UPLOAD_AHEAD  GPU-side fills and uploads
+#   VICTORY_LEVELS_ON_DEMAND                mip levels as the title asks for them
+#   VICTORY_TEXTURE_GUARD                   0 = hash textures at every check (no write guard)
+#   VICTORY_PORT_CONSTANTS / VICTORY_PORT_CBV  constants, and constant buffers read in place
+declare -A VICTORY_SETTINGS=(
+    [VICTORY_AMBIENT_AIR]=1.5
+    [VICTORY_AMBIENT]=0.8
+    [VICTORY_TEXTURE_NO_WAIT]=1
+    [VICTORY_RELAY]=2
+    [VICTORY_WIDE_BACK]=1
+    [VICTORY_CARD_REHASH_RUNS]=1
+    [VICTORY_JOIN_COPIES]=1
+    [VICTORY_INDIRECT_WINDOW]=1
+    [VICTORY_RELAY_COPY]=1
+    [VICTORY_CARD_STEPS]=2
+    [VICTORY_INDIRECT_BATCH]=2
+    [VICTORY_MAP_THREADS]=1
+    [VICTORY_CARD_AWAKE]=1
+    [VICTORY_SHOW_AFTER]=1
+    [VICTORY_TEXTURE_GUARD]=0
+    [VICTORY_THIN]=0
+    [VICTORY_JOIN_PARTS]=0
+    [VICTORY_PORT_GUARD]=1
+    [VICTORY_PORT_JOURNAL]=1
+    [VICTORY_PORT_CONSTANTS]=0
+    [VICTORY_PORT_CBV]=0
+    [VICTORY_LIBRARY_STORE_LATER]=1
+    [VICTORY_PIPELINE_WAIT_MS]=0
+    [VICTORY_UPLOAD_AHEAD]=1
+    [VICTORY_LEVELS_ON_DEMAND]=1
+    [VICTORY_CARD_BUFFERS_MIN_KB]=64
+)
 
-# Run the hair strands pipelines (1 = on).
-VICTORY_HAIR="${VICTORY_HAIR:-1}"
-
-# How many indirect draws are clamped ahead of time (7 default, 0 = off).
-VICTORY_HOIST_CLAMPS="${VICTORY_HOIST_CLAMPS:-7}"
-
-# VIctory log filter, e.g. "victory_loader=trace,info".
-VICTORY_LOG="${VICTORY_LOG:-info}"
+# VIctory log filter. CGBJ falls back to RUST_LOG when this is unset; a plain
+# release build logs info and above whatever the filter asks for.
+VICTORY_LOG_GIVEN=${VICTORY_LOG+1}
+VICTORY_LOG="${VICTORY_LOG:-${RUST_LOG:-warn}}"
 
 # -----------------------------------------------------------------------------
 # Implementation (you normally do not need to touch anything below)
@@ -191,6 +234,14 @@ winpath() {
     printf 'Z:%s' "${p//\//\\}"
 }
 
+# Microsoft's d3dcompiler_47.dll (about 4 MB) is what CGBJ compiles the
+# title's host shaders with. Wine's own builtin is about 390 KB; it lacks
+# shader model 6 support, so forcing it produces black cinematics.
+ms_d3dcompiler_present() {
+    local dll=$PREFIX_DIR/pfx/drive_c/windows/system32/d3dcompiler_47.dll
+    [[ -f $dll ]] && (( $(stat -c %s "$dll") > 1000000 ))
+}
+
 parse_args() {
     while (( $# )); do
         case $1 in
@@ -219,18 +270,11 @@ find_proton() {
 }
 
 prepare_prefix() {
-    if [[ -z $PREFIX_DIR ]]; then
-        if [[ -w $GAME_DIR ]]; then
-            PREFIX_DIR="$GAME_DIR/pfx"
-        else
-            PREFIX_DIR="$SCRIPT_DIR/pfx"
-            warn "game folder is not writable (immutable); using prefix $PREFIX_DIR"
-            warn "to use the game folder: sudo chattr -i \"$GAME_DIR\" and set PREFIX_DIR=$GAME_DIR/pfx"
-        fi
-    fi
     [[ $PREFIX_DIR == /* ]] || PREFIX_DIR="$PWD/$PREFIX_DIR"
-    mkdir -p -- "$PREFIX_DIR" || die "cannot create prefix folder $PREFIX_DIR"
-    mkdir -p -- "$STATE_DIR" "$LOG_DIR"
+    [[ $STATE_DIR == /* ]]  || STATE_DIR="$PWD/$STATE_DIR"
+    [[ $LOG_DIR == /* ]]    || LOG_DIR="$PWD/$LOG_DIR"
+    mkdir -p -- "$PREFIX_DIR" "$STATE_DIR" "$LOG_DIR" \
+        || die "cannot create $PREFIX_DIR, $STATE_DIR or $LOG_DIR"
 }
 
 resolve_mode() {
@@ -258,6 +302,8 @@ setup_environment() {
     export SteamGameId=0
     export PROTON_ENABLE_WAYLAND="$USE_WAYLAND"
     export PROTON_LOG="$PROTON_LOG"
+    export PROTON_LOG_DIR="$LOG_DIR"   # keep steam-<appid>.log in ./logs
+    export NO_COLOR=1                  # plain text in the captured log
 
     # vkd3d-proton (D3D12 -> Vulkan)
     if [[ $VKD3D_DXR == 1 ]]; then
@@ -267,15 +313,35 @@ setup_environment() {
         export VKD3D_FEATURE_LEVEL="$VKD3D_FEATURE_LEVEL_OVERRIDE"
     fi
 
-    # --- VIctory ---
+    # --- VIctory: Windows paths, then the pareto profile ---
     VICTORY_GAME_DIR=$(winpath "$GAME_DIR")
     VICTORY_CACHE_DIR=$(winpath "$STATE_DIR/cache")
     VICTORY_DATA_DIR=$(winpath "$STATE_DIR/data")
-    export VICTORY_GAME_DIR VICTORY_CACHE_DIR VICTORY_DATA_DIR
-    export VICTORY_AMBIENT VICTORY_HAIR VICTORY_HOIST_CLAMPS VICTORY_LOG
+    export VICTORY_GAME_DIR VICTORY_CACHE_DIR VICTORY_DATA_DIR VICTORY_LOG
 
+    local name value
+    for name in "${!VICTORY_SETTINGS[@]}"; do
+        value=${!name-}
+        export "$name=${value:-${VICTORY_SETTINGS[$name]}}"
+    done
+
+    # Proton's `run` sets these in setup_prefix(), which `runinprefix` skips.
+    # Without them Wine loads its own builtin d3d12/dxgi, D3D12CreateDevice
+    # fails with E_INVALIDARG ("no host D3D12 device") and the title renders
+    # nothing. The native DLLs are already installed in the prefix.
+    export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d12=n;d3d12core=n;dxgi=n;d3d11=n;d3d10core=n;d3d9=n;d3d8=n"
+
+    # Use Microsoft's d3dcompiler_47 when it is there; otherwise stay with
+    # Wine's builtin rather than failing to load a native DLL that is absent.
+    if ms_d3dcompiler_present; then
+        export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3dcompiler_47=n"
+    fi
+
+    # --- MangoHud ---
     if [[ $ENABLE_MANGOHUD == 1 ]]; then
-        if [[ -e /usr/lib/mangohud/libMangoHud.so ]] || command -v mangohud >/dev/null 2>&1; then
+        if command -v mangohud >/dev/null 2>&1 \
+            || [[ -e /usr/lib/mangohud/libMangoHud.so ]] \
+            || compgen -G '/usr/share/vulkan/implicit_layer.d/MangoHud*.json' >/dev/null; then
             export MANGOHUD=1
             if [[ -n $MANGOHUD_CONFIG ]]; then export MANGOHUD_CONFIG; fi
         else
@@ -286,11 +352,14 @@ setup_environment() {
 
     # --- --debug: name the command behind a GPU fault -----------------------
     if [[ $DEBUG_MODE == 1 ]]; then
-        export PROTON_LOG=1
         export VKD3D_DEBUG="${VKD3D_DEBUG:-warn}"
         export VKD3D_CONFIG="${VKD3D_CONFIG:+$VKD3D_CONFIG,}breadcrumbs"
         export VICTORY_D3D12_DEBUG=1
-        export VICTORY_LOG="${VICTORY_LOG:-debug}"
+        # Raise the filter unless you set one (or RUST_LOG) yourself.
+        if [[ -z $VICTORY_LOG_GIVEN && -z ${RUST_LOG:-} ]]; then
+            VICTORY_LOG=debug
+        fi
+        export VICTORY_LOG
     fi
 }
 
@@ -300,17 +369,21 @@ build_command() {
         RUNNER=(gamemoderun)
     fi
 
+    # runinprefix (not run): `run` hands the exe to Proton's steam.exe shim,
+    # which detaches stdio into a separate Wine console. Here Proton, Wine and
+    # the title share this terminal, so everything lands in the tee'd log.
     if [[ $WINE_CFG == 1 ]]; then
-        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" run winecfg)
+        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" runinprefix winecfg)
         return
     fi
 
     if [[ $MODE == victory ]]; then
-        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" run "$VICTORY_EXE" \
-             run "$(winpath "$GAME_DIR/$GAME_EXE")" --execute --console "$CONSOLE")
+        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" runinprefix "$VICTORY_EXE" \
+             run "$(winpath "$GAME_DIR/$GAME_EXE")" --console "$CONSOLE" --execute)
         if (( ${#TITLE_ARGS[@]} )); then CMD+=(-- "${TITLE_ARGS[@]}"); fi
     else
-        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" run "$GAME_EXE")
+        CMD=("${RUNNER[@]}" "$PROTON_DIR/proton" runinprefix \
+             "$(winpath "$GAME_DIR/$GAME_EXE")")
         if (( ${#TITLE_ARGS[@]} )); then CMD+=("${TITLE_ARGS[@]}"); fi
     fi
 }
@@ -322,12 +395,52 @@ print_plan() {
     log "VIctory    : $([[ $MODE == victory ]] && echo "$VICTORY_EXE" || echo 'not used (direct mode)')"
     log "Console    : $CONSOLE"
     log "MangoHud   : $([[ $ENABLE_MANGOHUD == 1 ]] && echo 'on' || echo 'off')"
-    log "Debug      : $([[ $DEBUG_MODE == 1 ]] && echo "on (PROTON_LOG=1, VKD3D_DEBUG=${VKD3D_DEBUG:-warn}, VKD3D_CONFIG=${VKD3D_CONFIG:-}, VICTORY_D3D12_DEBUG=1)" || echo 'off')"
+    log "Debug      : $([[ $DEBUG_MODE == 1 ]] && echo "on (VKD3D_DEBUG=${VKD3D_DEBUG:-warn}, VKD3D_CONFIG=${VKD3D_CONFIG:-}, VICTORY_D3D12_DEBUG=1)" || echo 'off')"
     log "State      : $STATE_DIR"
     log "Log        : $LOG_FILE"
     printf '[run] Command  :'
     printf ' %q' "${CMD[@]}"
     printf '\n'
+
+    if (( CHECK_ONLY || DRY_RUN )); then
+        printf '[run] VIctory env:\n'
+        for name in $(printf '%s\n' "${!VICTORY_SETTINGS[@]}" | sort); do
+            printf '[run]   %-30s %s\n' "$name" "${!name}"
+        done
+        printf '[run]   %-30s %s\n' VICTORY_LOG "$VICTORY_LOG"
+        printf '[run]   %-30s %s\n' VICTORY_GAME_DIR "$VICTORY_GAME_DIR"
+        printf '[run]   %-30s %s\n' VICTORY_CACHE_DIR "$VICTORY_CACHE_DIR"
+        printf '[run]   %-30s %s\n' VICTORY_DATA_DIR "$VICTORY_DATA_DIR"
+    fi
+}
+
+check_environment() {
+    if [[ ! -d $PREFIX_DIR/pfx ]]; then
+        warn "no Wine prefix yet; the first launch creates $PREFIX_DIR/pfx"
+    elif ! ms_d3dcompiler_present; then
+        warn "Microsoft's d3dcompiler_47.dll is not in the prefix; CGBJ will"
+        warn "fall back to Wine's builtin, which cannot compile its host shaders"
+        warn "(black cinematics). Install it with:"
+        warn "  WINEPREFIX=\"$PREFIX_DIR/pfx\" winetricks -q d3dcompiler_47"
+    fi
+    if [[ $USE_WAYLAND == 1 && -z ${WAYLAND_DISPLAY:-} ]]; then
+        warn "USE_WAYLAND=1 but WAYLAND_DISPLAY is unset; is this a Wayland session?"
+    fi
+    if [[ $MODE == direct && $WINE_CFG == 0 ]]; then
+        warn "direct mode cannot work; see the note at the top of this script"
+    fi
+}
+
+# A missing prefix is the only thing `runinprefix` cannot do itself: create
+# it once with Proton's `run` verb, which installs vkd3d-proton and DXVK too.
+ensure_prefix() {
+    [[ -d $PREFIX_DIR/pfx ]] && return
+    log "no Wine prefix in $PREFIX_DIR; creating it (one-time)"
+    "$PROTON_DIR/proton" run wineboot -u || die "could not create the prefix"
+    if ! ms_d3dcompiler_present; then
+        warn "the new prefix has Wine's builtin d3dcompiler_47; install Microsoft's:"
+        warn "  WINEPREFIX=\"$PREFIX_DIR/pfx\" winetricks -q d3dcompiler_47"
+    fi
 }
 
 main() {
@@ -338,12 +451,12 @@ main() {
     prepare_prefix
     resolve_mode
 
-    mkdir -p -- "$LOG_DIR"
     LOG_FILE="$LOG_DIR/run-$(date +%Y%m%d-%H%M%S).log"
 
     setup_environment
     build_command
     print_plan
+    check_environment
 
     if (( CHECK_ONLY )); then
         log "check only; not launching"
@@ -357,15 +470,13 @@ main() {
     log "launching (Ctrl-C to stop) -- log: $LOG_FILE"
     cd -- "$GAME_DIR"
 
-    # Mirror everything to the log while keeping the real exit status.
+    # Everything from here on goes to the terminal and the log. The last
+    # `exec` replaces this shell with the title: the exit status is the
+    # title's, and there is no post-run code to keep in sync.
     exec > >(tee -a "$LOG_FILE") 2>&1
-    trap - ERR
-    set +e
-    "${CMD[@]}"
-    status=$?
-    set -e
-    log "exit status: $status"
-    exit "$status"
+
+    ensure_prefix
+    exec "${CMD[@]}"
 }
 
 main "$@"
