@@ -47,8 +47,9 @@ cd ~/Games/GTA6-Xbox-launch
 ```
 
 `./play.sh --help` lists the switches (`--dry-run`, `--winecfg`, `--debug`,
-`--direct`, `--victory PATH`, `--shaders`, `--warm`, `-- ARGS`). Arguments after
-`--` go straight to `victory.exe`, e.g. `./play.sh -- --console series-s`.
+`--safe`, `--record`, `--direct`, `--victory PATH`, `--shaders`, `--warm`,
+`-- ARGS`). Arguments after `--` go straight to `victory.exe`, e.g.
+`./play.sh -- --console series-s`.
 
 ## Precompiling shaders (no title)
 
@@ -70,8 +71,8 @@ title.
 Pipelines can be made ahead too, but only after a run has recorded them:
 
 ```bash
-VICTORY_PIPELINE_BOOK=1 ./play.sh    # once: writes down the pipelines it makes
-./play.sh --warm                     # then: victory warm --used, no title
+./play.sh --record                  # once: writes down the pipelines it makes
+./play.sh --warm                    # then: victory warm --used, no title
 ```
 
 `--warm` needs the recorded pipeline book; without one it reports that nothing
@@ -204,6 +205,8 @@ this machine is outside its target.
 ## Troubleshooting
 
 - **exit 53, `xmem.dll not found`** — direct mode; `victory.exe` is missing.
+- **A frame looks wrong or corrupted** — try `./play.sh --safe`, which turns
+  off the newer write paths (port guard/journal, under-wide, land echo).
 - **Black window with sound** — a Series S run (`-- --console series-s`); use
   the default Series X profile.
 - **Black cinematics / shader compile failures** — Microsoft's
