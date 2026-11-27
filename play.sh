@@ -65,6 +65,8 @@
 #    ./play.sh --direct        run the title exe without VIctory (will fail)
 #    ./play.sh --victory PATH  use a specific victory.exe
 #    ./play.sh --debug         verbose GPU/loader diagnostics (see below)
+#    ./play.sh --record        record the pipelines this run makes (for --warm)
+#    ./play.sh --safe          turn off the newer, faster write paths
 #    ./play.sh -- ARGS...      pass ARGS to victory.exe, e.g. -- --console series-s
 #
 #  OFFLINE SHADER WORK (the title is not started)
@@ -79,11 +81,16 @@
 #    not touch it starts warm.
 #
 #    `--warm` runs `victory warm --used`, which builds the host pipelines that
-#    earlier runs recorded. It needs at least one run with
-#    VICTORY_PIPELINE_BOOK=1, because the pipeline state comes from the title:
+#    earlier runs recorded. It needs at least one run with `--record`, because
+#    the pipeline state comes from the title:
 #
-#        VICTORY_PIPELINE_BOOK=1 ./play.sh     # once, records pipelines
+#        ./play.sh --record                    # once, records pipelines
 #        ./play.sh --warm                      # then, no title
+#
+#  TROUBLESHOOTING
+#    --safe turns off the newer, faster write paths (port guard/journal,
+#    under-wide and land echo) without touching the rest of the profile. Try
+#    it first when a frame looks wrong.
 #
 #  DEBUGGING
 #    --debug exports VKD3D_DEBUG=warn, VKD3D_CONFIG=breadcrumbs,
@@ -192,6 +199,8 @@ DRY_RUN=0
 CHECK_ONLY=0
 WINE_CFG=0
 DEBUG_MODE=0
+SAFE_MODE=0
+RECORD_PIPELINES=0
 EXTRA_ARGS=()
 
 log()  { printf '\033[1;34m[run]\033[0m %s\n' "$*"; }
@@ -201,7 +210,8 @@ die()  { printf '\033[1;31m[run] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 trap 'die "failed at line $LINENO (command: $BASH_COMMAND)"' ERR
 
 usage() {
-    awk 'NR > 1 { if ($0 ~ /^set -Eeuo pipefail/) exit; sub(/^# ?/, ""); print }' \
+    trap - ERR   # `--help | head` closes the pipe early; that is not a failure
+    awk 'NR > 1 { if ($0 ~ /^set -Eeuo pipefail/) exit; if ($0 ~ /shellcheck shell=bash/) next; sub(/^# ?/, ""); print }' \
         "${BASH_SOURCE[0]}"
     exit 0
 }
@@ -235,6 +245,8 @@ parse_args() {
             --dry-run)     DRY_RUN=1 ;;
             --winecfg)     WINE_CFG=1 ;;
             --debug)       DEBUG_MODE=1 ;;
+            --safe)        SAFE_MODE=1 ;;
+            --record)      RECORD_PIPELINES=1 ;;
             --direct)      MODE=direct ;;
             --shaders)     ACTION=shaders ;;
             --warm)        ACTION=warm ;;
@@ -314,6 +326,15 @@ setup_environment() {
         export VICTORY_UPSCALER=6
     fi
 
+    # --safe: the profile without the newer write paths (play.ps1's -Safe).
+    if [[ $SAFE_MODE == 1 ]]; then
+        export VICTORY_UNDER_WIDE=0 VICTORY_LAND_ECHO=0
+        export VICTORY_PORT_GUARD=0 VICTORY_PORT_JOURNAL=0
+    fi
+    if [[ $RECORD_PIPELINES == 1 ]]; then
+        export VICTORY_PIPELINE_BOOK=1
+    fi
+
     # Proton's `run` sets these in setup_prefix(), which `runinprefix` skips.
     # Without them Wine loads its own builtin d3d12/dxgi, D3D12CreateDevice
     # fails with E_INVALIDARG ("no host D3D12 device") and the title renders
@@ -383,6 +404,8 @@ print_plan() {
     log "VIctory    : $([[ $MODE == victory ]] && echo "$VICTORY_EXE" || echo 'not used (direct mode)')"
     log "MangoHud   : $([[ $MANGOHUD == 0 ]] && echo 'off' || echo 'on')"
     log "Action     : $ACTION"
+    log "Safe       : $([[ $SAFE_MODE == 1 ]] && echo 'on (port guard/journal, under-wide, land echo off)' || echo off)"
+    log "Record     : $([[ $RECORD_PIPELINES == 1 ]] && echo 'on (VICTORY_PIPELINE_BOOK=1)' || echo off)"
     log "Debug      : $([[ $DEBUG_MODE == 1 ]] && echo "on (VKD3D_DEBUG=${VKD3D_DEBUG:-warn}, VKD3D_CONFIG=${VKD3D_CONFIG:-}, VICTORY_D3D12_DEBUG=1)" || echo 'off')"
     log "State      : $STATE_DIR"
     log "Log        : $LOG_FILE"
@@ -415,6 +438,17 @@ check_environment() {
     fi
     if [[ $ACTION == run && $MODE == direct && $WINE_CFG == 0 ]]; then
         warn "direct mode cannot work; see the note at the top of this script"
+    fi
+    # Wine can raise thread priorities only if the hard RLIMIT_NICE allows it
+    # (play-proton.sh). Without, every thread shares one niceness.
+    if [[ $ACTION == run ]]; then
+        local nice
+        nice=$(ulimit -He)
+        if [[ $nice != unlimited ]] && (( nice <= 20 )); then
+            warn "thread priorities are capped (RLIMIT_NICE hard = $nice); the"
+            warn "title's threads cannot be raised above ours. For a little less"
+            warn "frame time: sudo usermod -aG gamemode $USER  (then log in again)"
+        fi
     fi
 }
 

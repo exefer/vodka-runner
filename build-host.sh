@@ -26,7 +26,7 @@
 #
 #  ENV
 #    SRC_DIR   checkout to build (default: ./.build/CGBJ)
-#    REPO      git URL to clone (default: https://git.exefer.xyz/archive/CGBJ)
+#    REPO      git URL to clone (default: https://github.com/DoubleGhosty/cool_fox)
 #    JOBS      passed to cargo as -j
 # =============================================================================
 
@@ -46,7 +46,7 @@ trap 'die "failed at line $LINENO (command: $BASH_COMMAND)"' ERR
 case ${1:-release} in
     release) cargo_args=(--release);                 profile=release; dest=$SCRIPT_DIR/victory/victory.exe ;;
     diag)    cargo_args=(--profile diag --features diagnostics); profile=diag; dest=$SCRIPT_DIR/victory/victory-diag.exe ;;
-    -h|--help) sed -n '2,/^set -Eeuo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) trap - ERR; sed -n '3,/^set -Eeuo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *)       die "unknown build '$1' (use release or diag)" ;;
 esac
 
@@ -56,7 +56,10 @@ cargo xwin --version >/dev/null 2>&1 \
 
 if [[ -d $SRC_DIR/.git ]]; then
     log "updating $SRC_DIR"
-    git -C "$SRC_DIR" pull --ff-only
+    git -C "$SRC_DIR" pull --ff-only \
+        || die "cannot update $SRC_DIR (local changes?); commit, stash or remove it"
+elif [[ -e $SRC_DIR ]]; then
+    die "$SRC_DIR exists but is not a git checkout; remove it or set SRC_DIR"
 else
     log "cloning $REPO"
     mkdir -p -- "$(dirname -- "$SRC_DIR")"
@@ -85,3 +88,4 @@ built=$SRC_DIR/target/$TARGET/$profile/victory.exe
 mkdir -p -- "$SCRIPT_DIR/victory"
 install -m 0755 -- "$built" "$dest"
 log "installed $dest ($(du -h "$dest" | cut -f1))"
+log "source $(git -C "$SRC_DIR" rev-parse --short HEAD) ($(git -C "$SRC_DIR" log -1 --format=%s))"
