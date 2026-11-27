@@ -5,11 +5,11 @@
 # =============================================================================
 #
 #  USAGE
-#    ./build-victory.sh          release build  -> victory/victory.exe
-#    ./build-victory.sh diag     diagnostics    -> victory/victory-diag.exe
+#    ./build-host.sh          release build  -> victory/victory.exe
+#    ./build-host.sh diag     diagnostics    -> victory/victory-diag.exe
 #
-#    ./run.sh                                  uses victory.exe
-#    VICTORY_EXE=./victory/victory-diag.exe ./run.sh --debug
+#    ./play.sh                                  uses victory.exe
+#    VICTORY_EXE=./victory/victory-diag.exe ./play.sh --debug
 #
 #  WHY MSVC (cargo-xwin) AND NOT x86_64-pc-windows-gnu
 #    - CGBJ's Windows releases and its rust-toolchain.toml are MSVC; building

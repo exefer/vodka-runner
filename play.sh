@@ -22,9 +22,9 @@
 #    Library xmem.dll ... not found" (Wine exit status 53).
 #
 #  QUICK START
-#    1. ./build-victory.sh   build the host into ./victory/victory.exe
-#    2. ./run.sh --check     validate paths, print the plan
-#    3. ./run.sh             launch
+#    1. ./build-host.sh       build the host into ./victory/victory.exe
+#    2. ./play.sh --check     validate paths, print the plan
+#    3. ./play.sh             launch
 #
 #    First launch after a build translates shaders and builds pipelines: the
 #    loading screen can sit still, with sound, for minutes. Later launches are
@@ -54,23 +54,23 @@
 #    Everything you are likely to change is in the CONFIG block below. Each
 #    value can also be overridden from the environment, e.g.
 #
-#        MANGOHUD=0 ./run.sh
-#        VICTORY_EXE=/path/to/victory.exe ./run.sh
+#        MANGOHUD=0 ./play.sh
+#        VICTORY_EXE=/path/to/victory.exe ./play.sh
 #
 #  COMMAND LINE
-#    ./run.sh                 launch
-#    ./run.sh --check         validate paths and print the plan, do not launch
-#    ./run.sh --dry-run       print the exact command that would be run
-#    ./run.sh --winecfg       open winecfg in the prefix
-#    ./run.sh --direct        run the title exe without VIctory (will fail)
-#    ./run.sh --victory PATH  use a specific victory.exe
-#    ./run.sh --debug         verbose GPU/loader diagnostics (see below)
-#    ./run.sh -- ARGS...      pass ARGS to victory.exe, e.g. -- --console series-s
+#    ./play.sh                 launch
+#    ./play.sh --check         validate paths and print the plan, do not launch
+#    ./play.sh --dry-run       print the exact command that would be run
+#    ./play.sh --winecfg       open winecfg in the prefix
+#    ./play.sh --direct        run the title exe without VIctory (will fail)
+#    ./play.sh --victory PATH  use a specific victory.exe
+#    ./play.sh --debug         verbose GPU/loader diagnostics (see below)
+#    ./play.sh -- ARGS...      pass ARGS to victory.exe, e.g. -- --console series-s
 #
 #  OFFLINE SHADER WORK (the title is not started)
-#    ./run.sh --shaders       translate every shader in shaders.rpf into the cache
-#    ./run.sh --shaders PATH  ... from PATH instead (a file or a folder, repeatable)
-#    ./run.sh --warm          make the host pipelines earlier runs recorded
+#    ./play.sh --shaders       translate every shader in shaders.rpf into the cache
+#    ./play.sh --shaders PATH  ... from PATH instead (a file or a folder, repeatable)
+#    ./play.sh --warm          make the host pipelines earlier runs recorded
 #
 #    `--shaders` runs `victory shaders`, the same translator the title uses at
 #    pipeline creation, on the processor only. It takes a few minutes once and
@@ -82,18 +82,18 @@
 #    earlier runs recorded. It needs at least one run with
 #    VICTORY_PIPELINE_BOOK=1, because the pipeline state comes from the title:
 #
-#        VICTORY_PIPELINE_BOOK=1 ./run.sh     # once, records pipelines
-#        ./run.sh --warm                      # then, no title
+#        VICTORY_PIPELINE_BOOK=1 ./play.sh     # once, records pipelines
+#        ./play.sh --warm                      # then, no title
 #
 #  DEBUGGING
 #    --debug exports VKD3D_DEBUG=warn, VKD3D_CONFIG=breadcrumbs,
 #    VICTORY_D3D12_DEBUG=1 and VICTORY_LOG=debug. The last two need the
 #    diagnostics build:
 #
-#        ./build-victory.sh diag
-#        VICTORY_EXE=./victory/victory-diag.exe ./run.sh --debug
+#        ./build-host.sh diag
+#        VICTORY_EXE=./victory/victory-diag.exe ./play.sh --debug
 #
-#    Proton's own environment dump is separate: PROTON_LOG=1 ./run.sh writes
+#    Proton's own environment dump is separate: PROTON_LOG=1 ./play.sh writes
 #    it to logs/steam-0.log. VIctory's failure reports stay in
 #    state/data/<title id>/crashes.log and state/data/<title id>/temp/.
 #
@@ -280,7 +280,7 @@ resolve_mode() {
         warn "victory.exe not found at: $VICTORY_EXE"
         warn "the raw Xbox exe cannot start under Wine; it will fail with"
         warn "\"import_dll Library xmem.dll ... not found\" (exit 53)."
-        warn "run ./build-victory.sh or set VICTORY_EXE to enable the real path."
+        warn "run ./build-host.sh or set VICTORY_EXE to enable the real path."
     fi
 }
 

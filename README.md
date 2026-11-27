@@ -7,13 +7,13 @@ lives in `./prefix` (Proton's real prefix is `./prefix/pfx`).
 
 ```
 GTA6-Xbox-launch/
-├── run.sh                 # the launcher (settings at the top, commented)
-├── build-victory.sh       # builds the host with cargo-xwin (MSVC target)
+├── play.sh                 # the launcher (settings at the top, commented)
+├── build-host.sh           # builds the host with cargo-xwin (MSVC target)
 ├── victory/victory.exe    # the host (build output)
 ├── prefix/                # Proton compatdata; Wine prefix is prefix/pfx
 ├── state/                 # VIctory + vkd3d caches, saves/settings
 ├── logs/                  # one log per launch
-└── .build/                # CGBJ checkout made by build-victory.sh
+└── .build/                # CGBJ checkout made by build-host.sh
 ```
 
 ## Why the game needs VIctory
@@ -41,14 +41,14 @@ calls go through vkd3d-proton to Vulkan.
 
 ```bash
 cd ~/Games/GTA6-Xbox-launch
-./build-victory.sh     # once; clones and builds the host
-./run.sh --check       # validate paths, print the plan and the VIctory env
-./run.sh               # launch
+./build-host.sh     # once; clones and builds the host
+./play.sh --check       # validate paths, print the plan and the VIctory env
+./play.sh               # launch
 ```
 
-`./run.sh --help` lists the switches (`--dry-run`, `--winecfg`, `--debug`,
+`./play.sh --help` lists the switches (`--dry-run`, `--winecfg`, `--debug`,
 `--direct`, `--victory PATH`, `--shaders`, `--warm`, `-- ARGS`). Arguments after
-`--` go straight to `victory.exe`, e.g. `./run.sh -- --console series-s`.
+`--` go straight to `victory.exe`, e.g. `./play.sh -- --console series-s`.
 
 ## Precompiling shaders (no title)
 
@@ -57,8 +57,8 @@ loading screen can sit still for minutes. The translator is also a command, so
 that work can be done ahead of time on the processor:
 
 ```bash
-./run.sh --shaders            # every shader in shaders.rpf -> state/cache/shaders
-./run.sh --shaders PATH...    # other archives/folders instead
+./play.sh --shaders            # every shader in shaders.rpf -> state/cache/shaders
+./play.sh --shaders PATH...    # other archives/folders instead
 ```
 
 It runs `victory shaders`, the same translator the title uses, and writes the
@@ -70,8 +70,8 @@ title.
 Pipelines can be made ahead too, but only after a run has recorded them:
 
 ```bash
-VICTORY_PIPELINE_BOOK=1 ./run.sh    # once: writes down the pipelines it makes
-./run.sh --warm                     # then: victory warm --used, no title
+VICTORY_PIPELINE_BOOK=1 ./play.sh    # once: writes down the pipelines it makes
+./play.sh --warm                     # then: victory warm --used, no title
 ```
 
 `--warm` needs the recorded pipeline book; without one it reports that nothing
@@ -79,7 +79,7 @@ is known and does nothing.
 
 ## Building the host (MSVC via cargo-xwin)
 
-`build-victory.sh` builds `x86_64-pc-windows-msvc` with
+`build-host.sh` builds `x86_64-pc-windows-msvc` with
 [cargo-xwin](https://github.com/rust-cross/cargo-xwin):
 
 - CGBJ's releases and `rust-toolchain.toml` are MSVC, so the Linux build
@@ -91,8 +91,8 @@ is known and does nothing.
 
 ```bash
 cargo install cargo-xwin --locked
-./build-victory.sh          # -> victory/victory.exe
-./build-victory.sh diag     # -> victory/victory-diag.exe (for --debug)
+./build-host.sh          # -> victory/victory.exe
+./build-host.sh diag     # -> victory/victory-diag.exe (for --debug)
 ```
 
 The script installs the pinned toolchain, builds with `--locked`, and copies
@@ -112,7 +112,7 @@ runtime data stays next to this script:
 | `logs/` | one log per launch |
 
 Proton always creates the Wine prefix one level below the compatdata folder,
-hence the double `pfx` in the path. `./run.sh --winecfg` opens the prefix's
+hence the double `pfx` in the path. `./play.sh --winecfg` opens the prefix's
 settings.
 
 A missing prefix is created once with `proton run wineboot -u`, and Microsoft's
@@ -126,12 +126,12 @@ rm -rf prefix state/cache      # keeps saves in state/data
 
 ## Settings
 
-The `CONFIG` block at the top of `run.sh` is the whole interface. Every value
+The `CONFIG` block at the top of `play.sh` is the whole interface. Every value
 can also come from the environment:
 
 ```bash
-MANGOHUD=0 ./run.sh
-VICTORY_EXE=./victory/victory-diag.exe ./run.sh
+MANGOHUD=0 ./play.sh
+VICTORY_EXE=./victory/victory-diag.exe ./play.sh
 ```
 
 | Variable | Default | Meaning |
@@ -175,12 +175,12 @@ leaves the window black; pass `-- --console series-s` only to reproduce that.
 
 The title runs with `proton runinprefix`, so its stdio stays attached: Proton,
 Wine and `victory.exe` all write to the terminal and `logs/run-<date>.log`.
-`run.sh` ends with `exec`, so the exit status is the title's.
+`play.sh` ends with `exec`, so the exit status is the title's.
 
 `victory.exe` keeps its ANSI colors in the terminal and the log. Read the log
 with `less -R`.
 
-`./run.sh --debug` adds:
+`./play.sh --debug` adds:
 
 | Variable | Value | Purpose |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ with `less -R`.
 | `VICTORY_D3D12_DEBUG` | `1` | host debug layer (diagnostics build) |
 | `VICTORY_LOG` | `debug` | VIctory log filter (diagnostics build) |
 
-Proton's environment dump is opt-in: `PROTON_LOG=1 ./run.sh` writes
+Proton's environment dump is opt-in: `PROTON_LOG=1 ./play.sh` writes
 `logs/steam-0.log`. VIctory's failure reports are in
 `state/data/<title id>/crashes.log`.
 
@@ -207,9 +207,9 @@ this machine is outside its target.
 - **Black window with sound** — a Series S run (`-- --console series-s`); use
   the default Series X profile.
 - **Black cinematics / shader compile failures** — Microsoft's
-  `d3dcompiler_47` is missing. Run `./run.sh --check`; install it with
+  `d3dcompiler_47` is missing. Run `./play.sh --check`; install it with
   `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`.
 - **First launch seems frozen** — shader translation and pipeline building;
   the loading screen can sit still, with sound, for minutes.
-- **Prefix lock error** — the compatdata folder did not exist; `run.sh`
+- **Prefix lock error** — the compatdata folder did not exist; `play.sh`
   creates it, or run `mkdir -p prefix`.

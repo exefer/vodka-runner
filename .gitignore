@@ -1,13 +1,13 @@
 # Proton compatdata / Wine prefix: large and machine-specific.
 /prefix/
 
-# CGBJ checkout and build output used by build-victory.sh.
+# CGBJ checkout and build output used by build-host.sh.
 /.build/
 
 # VIctory shader + pipeline cache, the title's saves/settings, crash dumps.
 /state/
 
-# One log per launch (see run.sh LOG_DIR).
+# One log per launch (see play.sh LOG_DIR).
 /logs/
 
 # Host binaries are build outputs; see README "Building the host".
