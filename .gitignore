@@ -1,5 +1,8 @@
 # Proton compatdata / Wine prefix: large and machine-specific.
-/pfx/
+/prefix/
+
+# CGBJ checkout and build output used by build-victory.sh.
+/.build/
 
 # VIctory shader + pipeline cache, the title's saves/settings, crash dumps.
 /state/
@@ -7,8 +10,9 @@
 # One log per launch (see run.sh LOG_DIR).
 /logs/
 
-# Host binaries are build outputs; see README "Building victory.exe".
+# Host binaries are build outputs; see README "Building the host".
 /victory/*.exe
+/victory/old-belobug/
 
 # Stray logs and dumps.
 *.log
