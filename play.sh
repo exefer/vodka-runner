@@ -305,7 +305,9 @@ setup_environment() {
     export SteamAppId=0
     export SteamGameId=0
     export PROTON_LOG_DIR="$LOG_DIR"   # keep steam-<appid>.log in ./logs
-    export MANGOHUD="${MANGOHUD:-1}"   # MangoHud's own Vulkan layer switch
+    # MangoHud's Vulkan layer is for the title only. --shaders, --warm and
+    # --winecfg do not need it; main() exports MANGOHUD just before launch.
+    MANGOHUD_VALUE="${MANGOHUD:-1}"
 
     # --- VIctory: Windows paths, then the pareto profile ---
     VICTORY_GAME_DIR=$(winpath "$GAME_DIR")
@@ -402,7 +404,7 @@ print_plan() {
     fi
     log "Prefix     : $PREFIX_DIR  (Wine prefix: $PREFIX_DIR/pfx)"
     log "VIctory    : $([[ $MODE == victory ]] && echo "$VICTORY_EXE" || echo 'not used (direct mode)')"
-    log "MangoHud   : $([[ $MANGOHUD == 0 ]] && echo 'off' || echo 'on')"
+    log "MangoHud   : $([[ $MANGOHUD_VALUE == 0 ]] && echo 'off' || echo 'on (title launch only)')"
     log "Action     : $ACTION"
     log "Safe       : $([[ $SAFE_MODE == 1 ]] && echo 'on (port guard/journal, under-wide, land echo off)' || echo off)"
     log "Record     : $([[ $RECORD_PIPELINES == 1 ]] && echo 'on (VICTORY_PIPELINE_BOOK=1)' || echo off)"
@@ -514,6 +516,11 @@ main() {
     exec > >(tee -a "$LOG_FILE") 2>&1
 
     ensure_prefix
+    # MangoHud's layer is loaded by the title only: --shaders, --warm, --winecfg
+    # and the first-run prefix setup above run without it.
+    if [[ $ACTION == run && $WINE_CFG == 0 ]]; then
+        export MANGOHUD="$MANGOHUD_VALUE"
+    fi
     exec "${CMD[@]}"
 }
 
