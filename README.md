@@ -144,7 +144,8 @@ VICTORY_EXE=./victory/victory-diag.exe ./play.sh
 | `VICTORY_EXE` | `./victory/victory.exe` | host; missing ⇒ direct mode |
 | `MANGOHUD` | `1` | MangoHud's Vulkan layer (set `0` to hide) |
 
-MangoHud is enabled by exporting its own `MANGOHUD=1`; the overlay layout is
+MangoHud is enabled only when the title launches, not for `--shaders`,
+`--warm` or `--winecfg`; the overlay layout is
 `~/.config/MangoHud/MangoHud.conf`.
 
 ### VIctory profile
