@@ -6,7 +6,7 @@
 #
 #  WHAT THIS DOES
 #    Starts the retail title `game_scarlett_master.exe` on Linux with
-#    Proton "Wineland" 11.0-20261124 and a Wine prefix kept in ./prefix.
+#    Proton "Wineland" 11.0-20261127 and a Wine prefix kept in ./prefix.
 #
 #  WHY THERE IS A "VIctory" STEP
 #    The retail exe is an Xbox GDK title. It imports console-only system
@@ -116,7 +116,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # -----------------------------------------------------------------------------
 
 # Proton build to use. Empty => auto-pick the newest proton-wineland-*.
-PROTON_DIR="${PROTON_DIR:-$HOME/.local/share/Steam/compatibilitytools.d/proton-wineland-11.0-20261124-x86_64_v3}"
+PROTON_DIR="${PROTON_DIR:-$HOME/.local/share/Steam/compatibilitytools.d/proton-wineland-11.0-20261127-x86_64_v3}"
 
 # A Steam installation (Proton uses it to find its runtime).
 STEAM_DIR="${STEAM_DIR:-$HOME/.local/share/Steam}"
@@ -153,35 +153,35 @@ LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
 #   VICTORY_COMMITTED_QUERY / GUARD_REST    cheaper memory queries under Wine
 #   VICTORY_HAIR                            draw the hair strands' pipelines
 declare -A VICTORY_SETTINGS=(
-    [VICTORY_AMBIENT_AIR]=1.5
-    [VICTORY_AMBIENT]=0.8
-    [VICTORY_TEXTURE_NO_WAIT]=1
-    [VICTORY_RELAY]=2
-    [VICTORY_WIDE_BACK]=1
-    [VICTORY_CARD_REHASH_RUNS]=1
-    [VICTORY_JOIN_COPIES]=1
-    [VICTORY_INDIRECT_WINDOW]=1
-    [VICTORY_RELAY_COPY]=1
-    [VICTORY_CARD_STEPS]=2
-    [VICTORY_INDIRECT_BATCH]=2
-    [VICTORY_MAP_THREADS]=1
-    [VICTORY_CARD_AWAKE]=1
-    [VICTORY_SHOW_AFTER]=1
-    [VICTORY_TEXTURE_GUARD]=0
-    [VICTORY_THIN]=0
-    [VICTORY_JOIN_PARTS]=0
-    [VICTORY_PORT_GUARD]=1
-    [VICTORY_PORT_JOURNAL]=1
-    [VICTORY_PORT_CONSTANTS]=0
-    [VICTORY_PORT_CBV]=0
-    [VICTORY_LIBRARY_STORE_LATER]=1
-    [VICTORY_PIPELINE_WAIT_MS]=0
-    [VICTORY_UPLOAD_AHEAD]=1
-    [VICTORY_LEVELS_ON_DEMAND]=1
-    [VICTORY_CARD_BUFFERS_MIN_KB]=64
-    [VICTORY_COMMITTED_QUERY]=1
-    [VICTORY_HAIR]=1
-    [VICTORY_GUARD_REST]=50000
+    [VICTORY_AMBIENT_AIR]='1.5'
+    [VICTORY_AMBIENT]='0.8'
+    [VICTORY_TEXTURE_NO_WAIT]='1'
+    [VICTORY_RELAY]='2'
+    [VICTORY_WIDE_BACK]='1'
+    [VICTORY_CARD_REHASH_RUNS]='1'
+    [VICTORY_JOIN_COPIES]='1'
+    [VICTORY_INDIRECT_WINDOW]='1'
+    [VICTORY_RELAY_COPY]='1'
+    [VICTORY_CARD_STEPS]='2'
+    [VICTORY_INDIRECT_BATCH]='2'
+    [VICTORY_MAP_THREADS]='1'
+    [VICTORY_CARD_AWAKE]='1'
+    [VICTORY_SHOW_AFTER]='1'
+    [VICTORY_TEXTURE_GUARD]='0'
+    [VICTORY_THIN]='0'
+    [VICTORY_JOIN_PARTS]='0'
+    [VICTORY_PORT_GUARD]='1'
+    [VICTORY_PORT_JOURNAL]='1'
+    [VICTORY_PORT_CONSTANTS]='0'
+    [VICTORY_PORT_CBV]='0'
+    [VICTORY_LIBRARY_STORE_LATER]='1'
+    [VICTORY_PIPELINE_WAIT_MS]='0'
+    [VICTORY_UPLOAD_AHEAD]='1'
+    [VICTORY_LEVELS_ON_DEMAND]='1'
+    [VICTORY_CARD_BUFFERS_MIN_KB]='64'
+    [VICTORY_COMMITTED_QUERY]='1'
+    [VICTORY_HAIR]='1'
+    [VICTORY_GUARD_REST]='50000'
 )
 
 # VIctory log filter. CGBJ falls back to RUST_LOG when this is unset; a plain
@@ -235,6 +235,13 @@ enable_ms_d3dcompiler() {
     ms_d3dcompiler_present || return 0
     [[ ${WINEDLLOVERRIDES:-} == *d3dcompiler_47=* ]] && return 0
     export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3dcompiler_47=n"
+}
+
+# `victory warm --used` needs the pipelines a recorded run made and the ones
+# it drew with early; without both lists it has nothing to build.
+warm_inputs_present() {
+    local dir=$STATE_DIR/cache/pipelines
+    [[ -s $dir/known-pipelines.bin && -s $dir/early-pipelines.txt ]]
 }
 
 parse_args() {
@@ -305,8 +312,7 @@ setup_environment() {
     export SteamAppId=0
     export SteamGameId=0
     export PROTON_LOG_DIR="$LOG_DIR"   # keep steam-<appid>.log in ./logs
-    # MangoHud's Vulkan layer is for the title only. --shaders, --warm and
-    # --winecfg do not need it; main() exports MANGOHUD just before launch.
+    # MangoHud's Vulkan layer is for the title only; main() exports it at launch.
     MANGOHUD_VALUE="${MANGOHUD:-1}"
 
     # --- VIctory: Windows paths, then the pareto profile ---
@@ -404,14 +410,13 @@ print_plan() {
     fi
     log "Prefix     : $PREFIX_DIR  (Wine prefix: $PREFIX_DIR/pfx)"
     log "VIctory    : $([[ $MODE == victory ]] && echo "$VICTORY_EXE" || echo 'not used (direct mode)')"
-    log "MangoHud   : $([[ $MANGOHUD_VALUE == 0 ]] && echo 'off' || echo 'on (title launch only)')"
     log "Action     : $ACTION"
     log "Safe       : $([[ $SAFE_MODE == 1 ]] && echo 'on (port guard/journal, under-wide, land echo off)' || echo off)"
     log "Record     : $([[ $RECORD_PIPELINES == 1 ]] && echo 'on (VICTORY_PIPELINE_BOOK=1)' || echo off)"
     log "Debug      : $([[ $DEBUG_MODE == 1 ]] && echo "on (VKD3D_DEBUG=${VKD3D_DEBUG:-warn}, VKD3D_CONFIG=${VKD3D_CONFIG:-}, VICTORY_D3D12_DEBUG=1)" || echo 'off')"
     log "State      : $STATE_DIR"
     log "Log        : $LOG_FILE"
-    printf '[run] Command  :'
+    printf '\033[1;34m[run]\033[0m Command    :'
     printf ' %q' "${CMD[@]}"
     printf '\n'
 
@@ -440,6 +445,11 @@ check_environment() {
     fi
     if [[ $ACTION == run && $MODE == direct && $WINE_CFG == 0 ]]; then
         warn "direct mode cannot work; see the note at the top of this script"
+    fi
+    if [[ $ACTION == warm ]] && ! warm_inputs_present; then
+        warn "no recorded pipelines in $STATE_DIR/cache/pipelines;"
+        warn "--warm has nothing to build. Run ./play.sh --record once, then"
+        warn "./play.sh --warm."
     fi
     # Wine can raise thread priorities only if the hard RLIMIT_NICE allows it
     # (play-proton.sh). Without, every thread shares one niceness.
@@ -502,6 +512,9 @@ main() {
         log "dry run; not launching"
         exit 0
     fi
+    if [[ $ACTION == warm ]] && ! warm_inputs_present; then
+        exit 0
+    fi
 
     case $ACTION in
         run)     log "launching (Ctrl-C to stop) -- log: $LOG_FILE" ;;
@@ -516,8 +529,6 @@ main() {
     exec > >(tee -a "$LOG_FILE") 2>&1
 
     ensure_prefix
-    # MangoHud's layer is loaded by the title only: --shaders, --warm, --winecfg
-    # and the first-run prefix setup above run without it.
     if [[ $ACTION == run && $WINE_CFG == 0 ]]; then
         export MANGOHUD="$MANGOHUD_VALUE"
     fi
