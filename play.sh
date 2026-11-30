@@ -44,7 +44,7 @@
 #    The title runs with `proton runinprefix`, not `proton run`: `run` hands
 #    the exe to Proton's steam.exe shim, which detaches stdio into a separate
 #    Wine console. runinprefix keeps this terminal's stdio, so Proton, Wine
-#    and victory.exe share the terminal and logs/run-<date>.log.
+#    and victory.exe share the terminal and logs/<date>.log.
 #
 #    victory.exe keeps its ANSI colors in both. The log therefore contains
 #    escape codes; read it with `less -R`. The script `exec`s the title at the
@@ -140,23 +140,14 @@ STATE_DIR="${STATE_DIR:-$SCRIPT_DIR/state}"
 # One log per launch.
 LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
 
-# ---- VIctory settings (CGBJ "pareto residency" profile) ---------------------
-# The values from Play-VIctory.cmd and scripts/play-proton.sh, so a Linux run
-# asks for the same thing as the Windows launcher, plus the switches
-# play-proton.sh adds for Wine. A variable already set in the environment wins.
-#
-# Every switch is described where CGBJ reads it; the important ones:
-#   VICTORY_AMBIENT_AIR / VICTORY_AMBIENT   stand-in indirect light (1.5 / 0.8)
-#   VICTORY_TEXTURE_GUARD / VICTORY_PORT_*  how the title's writes are caught
-#   VICTORY_RELAY / VICTORY_RELAY_COPY      write results back beside the guards
-#   VICTORY_CARD_STEPS / VICTORY_UPLOAD_AHEAD  GPU-side fills and uploads
-#   VICTORY_COMMITTED_QUERY / GUARD_REST    cheaper memory queries under Wine
-#   VICTORY_HAIR                            draw the hair strands' pipelines
+# ---- VIctory settings ---------------------
+# The values from Play-VIctory.cmd and scripts/play.ps1, so a Linux run asks
+# for the same thing as the Windows launcher. A variable already set in the
+# environment wins.
 declare -A VICTORY_SETTINGS=(
     [VICTORY_AMBIENT_AIR]='1.5'
-    [VICTORY_AMBIENT]='0.8'
+    [VICTORY_AMBIENT]='constant:0.8'
     [VICTORY_TEXTURE_NO_WAIT]='1'
-    [VICTORY_RELAY]='2'
     [VICTORY_WIDE_BACK]='1'
     [VICTORY_CARD_REHASH_RUNS]='1'
     [VICTORY_JOIN_COPIES]='1'
@@ -179,9 +170,6 @@ declare -A VICTORY_SETTINGS=(
     [VICTORY_UPLOAD_AHEAD]='1'
     [VICTORY_LEVELS_ON_DEMAND]='1'
     [VICTORY_CARD_BUFFERS_MIN_KB]='64'
-    [VICTORY_COMMITTED_QUERY]='1'
-    [VICTORY_HAIR]='1'
-    [VICTORY_GUARD_REST]='50000'
     [VICTORY_POKE]='b99f876b74d4a77f@71b6330:1'
 )
 
@@ -313,10 +301,8 @@ setup_environment() {
     export SteamAppId=0
     export SteamGameId=0
     export PROTON_LOG_DIR="$LOG_DIR"   # keep steam-<appid>.log in ./logs
-    # MangoHud's Vulkan layer is for the title only; main() exports it at launch.
-    MANGOHUD_VALUE="${MANGOHUD:-1}"
 
-    # --- VIctory: Windows paths, then the pareto profile ---
+    # --- VIctory: Windows paths ---
     VICTORY_GAME_DIR=$(winpath "$GAME_DIR")
     VICTORY_CACHE_DIR=$(winpath "$STATE_DIR/cache")
     VICTORY_DATA_DIR=$(winpath "$STATE_DIR/data")
@@ -499,7 +485,7 @@ main() {
     prepare_prefix
     resolve_mode
 
-    LOG_FILE="$LOG_DIR/run-$(date +%Y%m%d-%H%M%S).log"
+    LOG_FILE="$LOG_DIR/$(date +%Y-%m-%d_%H-%M-%S).log"
 
     setup_environment
     build_command
@@ -532,7 +518,7 @@ main() {
 
     ensure_prefix
     if [[ $ACTION == run && $WINE_CFG == 0 ]]; then
-        export MANGOHUD="$MANGOHUD_VALUE"
+        export MANGOHUD="${MANGOHUD:-1}"
     fi
     exec "${CMD[@]}"
 }
