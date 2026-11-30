@@ -163,6 +163,7 @@ CGBJ's `scripts/play-proton.sh`. An environment value wins over the default.
 | `VICTORY_COMMITTED_QUERY` | `1` | `VirtualQuery` instead of Wine's slow working-set call |
 | `VICTORY_GUARD_REST` | `50000` | how long a just-written block rests (µs) |
 | `VICTORY_HAIR` | `1` | draw the hair strands' pipelines |
+| `VICTORY_POKE` | `b99f876b74d4a77f@71b6330:1` | keep the title's 30 s watchdog from ending slow frames |
 | `VICTORY_UPSCALER` | `6` on NVIDIA | the title's own upscaler, not FidelityFX |
 | `VICTORY_LOG` | `warn` (or `RUST_LOG`) | log filter |
 

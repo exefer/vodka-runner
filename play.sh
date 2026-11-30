@@ -182,6 +182,7 @@ declare -A VICTORY_SETTINGS=(
     [VICTORY_COMMITTED_QUERY]='1'
     [VICTORY_HAIR]='1'
     [VICTORY_GUARD_REST]='50000'
+    [VICTORY_POKE]='b99f876b74d4a77f@71b6330:1'
 )
 
 # VIctory log filter. CGBJ falls back to RUST_LOG when this is unset; a plain
