@@ -150,19 +150,16 @@ MangoHud is enabled only when the title launches, not for `--shaders`,
 
 ### VIctory profile
 
-`VICTORY_SETTINGS` mirrors `Play-VIctory.cmd` and the Wine additions from
-CGBJ's `scripts/play-proton.sh`. An environment value wins over the default.
+`VICTORY_SETTINGS` mirrors `Play-VIctory.cmd` and CGBJ's `scripts/play.ps1`.
+An environment value wins over the default.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `VICTORY_AMBIENT_AIR` / `VICTORY_AMBIENT` | `1.5` / `0.8` | stand-in indirect light |
+| `VICTORY_AMBIENT_AIR` / `VICTORY_AMBIENT` | `1.5` / `constant:0.8` | stand-in indirect light |
 | `VICTORY_TEXTURE_GUARD` | `0` | hash textures instead of a write guard |
 | `VICTORY_PORT_GUARD` / `VICTORY_PORT_JOURNAL` | `1` / `1` | cheap write catching |
-| `VICTORY_RELAY` / `VICTORY_RELAY_COPY` | `2` / `1` | write results back beside the guards |
+| `VICTORY_RELAY_COPY` | `1` | write results back beside the guards |
 | `VICTORY_CARD_STEPS` / `VICTORY_UPLOAD_AHEAD` | `2` / `1` | GPU-side fills and uploads |
-| `VICTORY_COMMITTED_QUERY` | `1` | `VirtualQuery` instead of Wine's slow working-set call |
-| `VICTORY_GUARD_REST` | `50000` | how long a just-written block rests (µs) |
-| `VICTORY_HAIR` | `1` | draw the hair strands' pipelines |
 | `VICTORY_POKE` | `b99f876b74d4a77f@71b6330:1` | keep the title's 30 s watchdog from ending slow frames |
 | `VICTORY_UPSCALER` | `6` on NVIDIA | the title's own upscaler, not FidelityFX |
 | `VICTORY_LOG` | `warn` (or `RUST_LOG`) | log filter |
@@ -177,7 +174,7 @@ leaves the window black; pass `-- --console series-s` only to reproduce that.
 ## Logging and diagnostics
 
 The title runs with `proton runinprefix`, so its stdio stays attached: Proton,
-Wine and `victory.exe` all write to the terminal and `logs/run-<date>.log`.
+Wine and `victory.exe` all write to the terminal and `logs/<date>.log`.
 `play.sh` ends with `exec`, so the exit status is the title's.
 
 `victory.exe` keeps its ANSI colors in the terminal and the log. Read the log
