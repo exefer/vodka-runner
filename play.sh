@@ -320,6 +320,7 @@ setup_environment() {
     VICTORY_CACHE_DIR=$(winpath "$STATE_DIR/cache")
     VICTORY_DATA_DIR=$(winpath "$STATE_DIR/data")
     VKD3D_SHADER_CACHE_PATH=$(winpath "$STATE_DIR/cache/vkd3d")
+    export VICTORY_STREAMLINE_DIR="${VICTORY_STREAMLINE_DIR:-C:\windows\system32\umu\OptiScaler\streamline}"
     export VICTORY_GAME_DIR VICTORY_CACHE_DIR VICTORY_DATA_DIR
     export VKD3D_SHADER_CACHE_PATH VICTORY_LOG
 
