@@ -15,7 +15,7 @@
 #        xmem.dll  d3d12_xs.dll  chad.dll  xg_xs.dll  xapu.dll
 #        XCRDAPI.dll  AcpHal.dll  XboxBvhBuilder.dll ...
 #
-#    VIctory (https://git.exefer.xyz/archive/CGBJ) is the host that supplies
+#    VIctory (https://github.com/DoubleGhosty/cool_fox) is the host that supplies
 #    those libraries and runs the title's x86-64 code. Its D3D12 calls are
 #    translated by vkd3d-proton into Vulkan. Without victory.exe this script
 #    can only run the raw exe, which fails immediately with "import_dll

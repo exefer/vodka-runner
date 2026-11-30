@@ -2,7 +2,7 @@
 
 Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) with Proton
 `wineland-11.0-20261127-x86_64_v3` and the
-[CGBJ](https://git.exefer.xyz/archive/CGBJ) VIctory host. The Wine prefix
+[CGBJ](https://github.com/DoubleGhosty/cool_fox) VIctory host. The Wine prefix
 lives in `./prefix` (Proton's real prefix is `./prefix/pfx`).
 
 ```
