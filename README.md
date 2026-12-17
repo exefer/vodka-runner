@@ -1,217 +1,177 @@
-# GTA VI (Xbox Series X|S) on Linux — Proton "Wineland" launcher
+# vodka-runner
 
-Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) with Proton
-`wineland-11.0-20261127-x86_64_v3` and the
-[CGBJ](https://github.com/DoubleGhosty/cool_fox) VIctory host. The Wine prefix
-lives in `./prefix` (Proton's real prefix is `./prefix/pfx`).
+Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) on Linux with
+[Proton Wineland](https://github.com/nanomatters/proton-salkim) and
+[VODKA](https://github.com/skuza-oss/vodka).
 
-```
-GTA6-Xbox-launch/
-├── play.sh                 # the launcher (settings at the top, commented)
-├── build-host.sh           # builds the host with cargo-xwin (MSVC target)
-├── victory/victory.exe    # the host (build output)
-├── prefix/                # Proton compatdata; Wine prefix is prefix/pfx
-├── state/                 # VIctory + vkd3d caches, saves/settings
-├── logs/                  # one log per launch
-└── .build/                # CGBJ checkout made by build-host.sh
-```
-
-## Why the game needs VIctory
-
-`game_scarlett_master.exe` is an Xbox GDK title. It imports console-only
-system libraries that Wine does not implement:
-
-```
-xmem.dll  d3d12_xs.dll  chad.dll  xg_xs.dll  xapu.dll
-XCRDAPI.dll  AcpHal.dll  XboxBvhBuilder.dll ...
-```
-
-Running the exe directly therefore fails before the first window:
-
-```
-err:module:import_dll Library xmem.dll ... not found
-err:module:loader_init Importing dlls ... failed, status c0000135
-exit status 53
-```
-
-VIctory supplies those libraries and runs the title's x86-64 code. Its D3D12
-calls go through vkd3d-proton to Vulkan.
+VODKA supplies the console-only libraries the Xbox GDK title imports (`xmem.dll`,
+`d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64 code. Its D3D12
+calls are translated to Vulkan by vkd3d-proton. VODKA is a prebuilt release: the
+launcher downloads a pinned version from GitHub, verifies its SHA-256 and runs
+`vodka.exe` in the Proton prefix. Nothing is compiled.
 
 ## Quick start
 
-```bash
-cd ~/Games/GTA6-Xbox-launch
-./build-host.sh     # once; clones and builds the host
-./play.sh --check       # validate paths, print the plan and the VIctory env
-./play.sh               # launch
-```
-
-`./play.sh --help` lists the switches (`--dry-run`, `--winecfg`, `--debug`,
-`--safe`, `--record`, `--direct`, `--victory PATH`, `--shaders`, `--warm`,
-`-- ARGS`). Arguments after `--` go straight to `victory.exe`, e.g.
-`./play.sh -- --console series-s`.
-
-## Precompiling shaders (no title)
-
-The first launch translates the title's shaders as it plays, which is why the
-loading screen can sit still for minutes. The translator is also a command, so
-that work can be done ahead of time on the processor:
+Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
+`curl`, `tar`, `sha256sum`, a Proton Wineland build in Steam's
+`compatibilitytools.d`, and `winetricks` (for Microsoft's shader compiler).
 
 ```bash
-./play.sh --shaders            # every shader in shaders.rpf -> state/cache/shaders
-./play.sh --shaders PATH...    # other archives/folders instead
+./run.sh          # interactive menu
+./run.sh --check  # validate paths and print the plan
+./run.sh --play   # launch
 ```
 
-It runs `victory shaders`, the same translator the title uses, and writes the
-cache the run reads. A new host build that does not change the translator
-starts warm; a change of translator invalidates it. This does not create host
-D3D12 pipelines, because their state (blend, formats, views) comes from the
-title.
+The first launch downloads VODKA 0.7.7 into `./vodka` (about 26 MB), creates
+the Wine prefix and installs `d3dcompiler_47` with winetricks. Later launches
+reuse `prefix/` and `state/`.
 
-Pipelines can be made ahead too, but only after a run has recorded them:
+```
+vodka-runner/
+├── run.sh        # launcher (settings at the top)
+├── vodka/        # pinned VODKA release (downloaded, ignored by git)
+├── prefix/       # Proton compatdata; the Wine prefix is prefix/pfx
+├── state/        # saves (data/), shader and pipeline caches (cache/)
+└── logs/         # one log per launch
+```
+
+## Interactive menu
+
+`./run.sh` with no arguments in a terminal opens a small menu: Play, Prepare
+shaders (full/balanced/fast), Translate shaders, Check setup, Show command,
+Wine settings, Latest log, Update VODKA, Create shortcut. `./run.sh --help`
+lists the same actions as command-line options.
+
+## Command line
+
+| Option | Action |
+| --- | --- |
+| `--play` | launch the title |
+| `--check` | validate paths, print the plan and warnings |
+| `--dry-run` | print the exact command without starting anything |
+| `--prepare MODE` | precompile shaders: `full`, `balanced` or `fast` |
+| `--translate` | translate shaders only (no pipelines) |
+| `--config` | print VODKA's data and cache paths |
+| `--winecfg` | open the prefix's Wine settings |
+| `--update` | download the pinned VODKA release again |
+| `--shortcut` | install a desktop entry and the game icon |
+| `--log` | show the newest launch log |
+| `--console PROFILE` | `series-x` (default) or `series-s` |
+| `--debug` | add vkd3d-proton `warn` and `breadcrumbs` diagnostics |
+| `-- ARGS...` | pass arguments to `vodka.exe` |
+
+A game folder or executable can be given after the options instead of
+`GAME_DIR`: `./run.sh --play /path/to/GTA6.Xbox.v1.0.2.1`.
+
+## Desktop shortcut
+
+`--shortcut` (or **Create shortcut** in the menu) installs a
+`vodka-runner.desktop` entry that runs `run.sh --play` in
+`$XDG_DATA_HOME/applications`. The game's `xbs_logo_480.png` becomes the
+`vodka-runner` icon in the hicolor theme, resized to 256, 128 and 64 px when
+ImageMagick is available; without a game icon the entry uses
+`applications-games`.
+
+## Shader preparation
+
+`--prepare MODE` runs `vodka.exe prepare-shaders <game dir> --prepare-mode MODE`.
+It writes `state/cache/shaders` using the same prefix and cache as gameplay,
+so the first launch does not translate shaders while it plays:
+
+- `full` — request a host pipeline for every translated shader
+- `balanced` — also warm compute and shaders from previously drawn pipelines
+- `fast` — translate shaders without preparing pipelines
+
+`--translate` translates the title's shaders and reports what the translator
+cannot handle yet, without creating pipelines. Preparation takes a while once;
+the cache survives updating the launcher and `prefix/`.
+
+## Settings
+
+Every value in the `CONFIG` block of `run.sh` can also be set in the
+environment:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VODKA_VERSION` | `0.7.7` | pinned VODKA release tag to download |
+| `VODKA_DIR` | `./vodka` | downloaded release folder |
+| `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
+| `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |
+| `GAME_NAME` | `GTA6.Xbox.v1.0.2.1` | dump folder name |
+| `GAME_DIR` | `../$GAME_NAME`, else `~/Games/$GAME_NAME` | read-only game folder |
+| `GAME_EXE` | `game_scarlett_master.exe` | title executable |
+| `CONSOLE` | `series-x` | console model passed to the title |
+| `PREFIX_DIR` | `./prefix` | Proton compatdata (Wine prefix in `prefix/pfx`) |
+| `STATE_DIR` | `./state` | saves and caches |
+| `LOG_DIR` | `./logs` | one log per launch |
+
+To select a Proton build explicitly:
 
 ```bash
-./play.sh --record                  # once: writes down the pipelines it makes
-./play.sh --warm                    # then: victory warm --used, no title
+PROTON_DIR="$HOME/.steam/root/compatibilitytools.d/proton-wineland-11.0-20261211-x86_64_v3" ./run.sh --play
 ```
 
-`--warm` needs the recorded pipeline book; without one it reports that nothing
-is known and does nothing.
+Optional VODKA runtime folders accept absolute Linux paths and are translated
+to Windows paths before launch: `LARP_FSR_PATH`, `LARP_DLSS_PATH`,
+`LARP_DLSS_INT8_DIR`, `LARP_STREAMLINE_DIR`, `LARP_XESS_PATH`, `LARP_SDL_PATH`,
+`LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`.
+`LARP_FSR_PATH` and `LARP_XESS_PATH` default to
+`C:\windows\system32\umu\OptiScaler`, and `LARP_STREAMLINE_DIR` to
+`C:\windows\system32\umu\OptiScaler\streamline`. Other `LARP_*` tuning
+variables are passed through unchanged.
 
-## Building the host (MSVC via cargo-xwin)
+## Prefix, state and the game folder
 
-`build-host.sh` builds `x86_64-pc-windows-msvc` with
-[cargo-xwin](https://github.com/rust-cross/cargo-xwin):
-
-- CGBJ's releases and `rust-toolchain.toml` are MSVC, so the Linux build
-  targets the ABI the fork is tested with.
-- cargo-xwin needs only `clang`/`lld` and downloads the MSVC CRT + Windows SDK
-  into `~/.cache/cargo-xwin`. No Windows install.
-- `x86_64-pc-windows-gnu` also works (victory-linux's `linux/build.sh` uses
-  it), but it needs `mingw-w64-gcc`, and nothing in CGBJ requires it.
-
-```bash
-cargo install cargo-xwin --locked
-./build-host.sh          # -> victory/victory.exe
-./build-host.sh diag     # -> victory/victory-diag.exe (for --debug)
-```
-
-The script installs the pinned toolchain, builds with `--locked`, and copies
-the result into `victory/`.
-
-## Prefix, state, and the immutable game folder
-
-The game folder is immutable (`chattr +i`), so nothing is written there. All
-runtime data stays next to this script:
+The game folder is read-only (immutable on this machine), so all runtime data
+stays beside `run.sh`:
 
 | Path | Contents |
 | --- | --- |
 | `prefix/` | Proton compatdata; **the Wine prefix is `prefix/pfx`** |
-| `state/cache/` | VIctory shader/pipeline cache (safe to delete) |
-| `state/cache/vkd3d/` | vkd3d-proton's shader cache |
-| `state/data/` | the title's saves/settings and crash reports (keep) |
+| `state/cache/shaders/` | VODKA's translated shader cache |
+| `state/cache/pipelines/` | VODKA and vkd3d-proton pipeline cache |
+| `state/data/` | the title's saves and settings (keep) |
 | `logs/` | one log per launch |
 
-Proton always creates the Wine prefix one level below the compatdata folder,
-hence the double `pfx` in the path. `./play.sh --winecfg` opens the prefix's
-settings.
-
-A missing prefix is created once with `proton run wineboot -u`, and Microsoft's
-`d3dcompiler_47` is installed with `winetricks -q d3dcompiler_47` when
-winetricks is available. If it is not, the launcher says so and carries on with
-Wine's builtin (black cinematics). To start over:
+Proton expects the Wine prefix one level below the compatdata folder, hence
+`prefix/pfx`. A missing prefix is created once with `proton run wineboot -u`,
+then Microsoft's `d3dcompiler_47` is installed with `winetricks -q
+d3dcompiler_47`. Wine's builtin compiler cannot compile the host shaders, so
+the launcher requests the native DLL (`d3dcompiler_47=n`) and runs with native
+`d3d12`, `d3d12core` and `dxgi`. When `PROTON_DIR` changes, the prefix is
+refreshed once for the new build. To start over:
 
 ```bash
 rm -rf prefix state/cache      # keeps saves in state/data
 ```
 
-## Settings
+## Logging
 
-The `CONFIG` block at the top of `play.sh` is the whole interface. Every value
-can also come from the environment:
+The title runs with `proton runinprefix`, so Proton, Wine and `vodka.exe` share
+this terminal's stdio. Output is tee'd to `logs/<date>.log`; read it with
+`less -R` (the menu's **Latest log** or `./run.sh --log`). In the menu, launch
+output stays in the terminal; from the command line `run.sh` ends with `exec`,
+so the exit status is the title's.
 
-```bash
-MANGOHUD=0 ./play.sh
-VICTORY_EXE=./victory/victory-diag.exe ./play.sh
-```
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PROTON_DIR` | `.../proton-wineland-11.0-20261127-x86_64_v3` | Proton build |
-| `GAME_DIR` | `~/Games/GTA6.Xbox.v1.0.2.1` | read-only game folder |
-| `PREFIX_DIR` | `./prefix` | compatdata (Wine prefix in `prefix/pfx`) |
-| `STATE_DIR` | `./state` | caches, saves and crash reports |
-| `VICTORY_EXE` | `./victory/victory.exe` | host; missing ⇒ direct mode |
-| `MANGOHUD` | `1` | MangoHud's Vulkan layer (set `0` to hide) |
-
-MangoHud is enabled only when the title launches, not for `--shaders`,
-`--warm` or `--winecfg`; the overlay layout is
-`~/.config/MangoHud/MangoHud.conf`.
-
-### VIctory profile
-
-`VICTORY_SETTINGS` mirrors `Play-VIctory.cmd` and CGBJ's `scripts/play.ps1`.
-An environment value wins over the default.
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `VICTORY_AMBIENT_AIR` / `VICTORY_AMBIENT` | `1.5` / `constant:0.8` | stand-in indirect light |
-| `VICTORY_TEXTURE_GUARD` | `0` | hash textures instead of a write guard |
-| `VICTORY_PORT_GUARD` / `VICTORY_PORT_JOURNAL` | `1` / `1` | cheap write catching |
-| `VICTORY_RELAY_COPY` | `1` | write results back beside the guards |
-| `VICTORY_CARD_STEPS` / `VICTORY_UPLOAD_AHEAD` | `2` / `1` | GPU-side fills and uploads |
-| `VICTORY_POKE` | `b99f876b74d4a77f@71b6330:1` | keep the title's 30 s watchdog from ending slow frames |
-| `VICTORY_UPSCALER` | `6` on NVIDIA | the title's own upscaler, not FidelityFX |
-| `VICTORY_LOG` | `warn` (or `RUST_LOG`) | log filter |
-
-The launcher also points `VKD3D_SHADER_CACHE_PATH` at `state/cache/vkd3d`, so
-vkd3d-proton's cache does not land in the game folder.
-
-The console profile is the exe's own default (Series X). Series S presents two
-planes and its composer is rejected by vkd3d-proton here (`0x8876086C`), which
-leaves the window black; pass `-- --console series-s` only to reproduce that.
-
-## Logging and diagnostics
-
-The title runs with `proton runinprefix`, so its stdio stays attached: Proton,
-Wine and `victory.exe` all write to the terminal and `logs/<date>.log`.
-`play.sh` ends with `exec`, so the exit status is the title's.
-
-`victory.exe` keeps its ANSI colors in the terminal and the log. Read the log
-with `less -R`.
-
-`./play.sh --debug` adds:
-
-| Variable | Value | Purpose |
-| --- | --- | --- |
-| `VKD3D_DEBUG` | `warn` | vkd3d-proton diagnostics |
-| `VKD3D_CONFIG` | `breadcrumbs` | name the command that faulted |
-| `VICTORY_D3D12_DEBUG` | `1` | host debug layer (diagnostics build) |
-| `VICTORY_LOG` | `debug` | VIctory log filter (diagnostics build) |
-
-Proton's environment dump is opt-in: `PROTON_LOG=1 ./play.sh` writes
-`logs/steam-0.log`. VIctory's failure reports are in
-`state/data/<title id>/crashes.log`.
-
-## Current state
-
-Tested on 2026-11-27 (RTX 3060 Ti, i5-12400, 31 GB RAM, niri) with the
-CGBJ host and Series X: the title presents frames, reaches the intro and keeps
-drawing (frame 1024, ~3,300 draws). Long-run stability is not measured yet.
-CGBJ is tuned for an RX 7900 XTX on Windows and recommends 64 GB of RAM, so
-this machine is outside its target.
+`PROTON_LOG=1 ./run.sh --play` also writes Proton's environment dump to
+`logs/steam-0.log`.
 
 ## Troubleshooting
 
-- **exit 53, `xmem.dll not found`** — direct mode; `victory.exe` is missing.
-- **A frame looks wrong or corrupted** — try `./play.sh --safe`, which turns
-  off the newer write paths (port guard/journal, under-wide, land echo).
-- **Black window with sound** — a Series S run (`-- --console series-s`); use
-  the default Series X profile.
-- **Black cinematics / shader compile failures** — Microsoft's
-  `d3dcompiler_47` is missing. Run `./play.sh --check`; install it with
-  `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`.
-- **First launch seems frozen** — shader translation and pipeline building;
-  the loading screen can sit still, with sound, for minutes.
-- **Prefix lock error** — the compatdata folder did not exist; `play.sh`
-  creates it, or run `mkdir -p prefix`.
+- **Checksum or download error** — no files were installed. Check network
+  access to `github.com/skuza-oss/vodka/releases`, or set `VODKA_DIR` to an
+  existing extracted release and clear `--update`.
+- **`d3dcompiler_47` warning** — run
+  `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`, or delete
+  `prefix/` and let the launcher recreate it.
+- **`wine: could not load kernel32.dll` (exit 53)** — the prefix still points
+  at a previous Proton build; the next launch refreshes it, or delete
+  `prefix/` to start over.
+- **`title not found`** — set `GAME_DIR` to the folder containing
+  `game_scarlett_master.exe`, or pass the path to `./run.sh`.
+- **`The portable build requires ... AVX2`** — VODKA's release needs an
+  x86-64-v3 CPU.
+- **Black window or wrong frames** — try `--console series-x` (default) and
+  update `VODKA_VERSION`; review `logs/<date>.log` for skip and failure lines.
+- **First launch is slow** — shader translation and pipeline building; run
+  `./run.sh --prepare balanced` ahead of time to move that work offline.
