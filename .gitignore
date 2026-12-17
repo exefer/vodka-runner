@@ -1,18 +1,16 @@
 # Proton compatdata / Wine prefix: large and machine-specific.
 /prefix/
 
-# CGBJ checkout and build output used by build-host.sh.
-/.build/
+# Pinned VODKA release downloaded by run.sh.
+/vodka/
+/.vodka-download.*/
+/vodka.old.*/
 
-# VIctory shader + pipeline cache, the title's saves/settings, crash dumps.
+# VODKA + vkd3d-proton caches, saves and settings.
 /state/
 
-# One log per launch (see play.sh LOG_DIR).
+# One log per launch (see run.sh LOG_DIR).
 /logs/
-
-# Host binaries are build outputs; see README "Building the host".
-/victory/*.exe
-/victory/old-belobug/
 
 # Stray logs and dumps.
 *.log
