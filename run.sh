@@ -415,6 +415,10 @@ run_action() {
 
     ensure_prefix
 
+    # Stable path for tail -F and the menu; relative so the repo can move.
+    ln -sfn -- "$(basename -- "$LOG_FILE")" "$LOG_DIR/latest.log" ||
+        warn "could not update $LOG_DIR/latest.log"
+
     case $MODE in
         play)      log "launching (Ctrl-C to stop) -- log: $LOG_FILE" ;;
         prepare)   log "preparing shaders ($PREPARE_MODE) -- log: $LOG_FILE" ;;
@@ -434,9 +438,11 @@ run_action() {
 }
 
 show_log() {
-    local file
-    file=$(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' \
-        2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+    local file=$LOG_DIR/latest.log
+    if [[ ! -f $file ]]; then
+        file=$(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' \
+            2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+    fi
     if [[ -z $file ]]; then
         warn "no logs in $LOG_DIR yet"
         return 1
