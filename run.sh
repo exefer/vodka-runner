@@ -48,12 +48,34 @@ CMD=()
 LOG_FILE=
 EXTRA_ARGS=()
 
-log()  { printf '\033[1;34m[vodka]\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[vodka] warning:\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[vodka] error:\033[0m %s\n' "$*" >&2; exit 1; }
+log() {
+    local tag='[vodka]'
+    if [[ -t 1 ]]; then tag=$'\033[1;34m[vodka]\033[0m'; fi
+    printf '%s %s\n' "$tag" "$*"
+}
+warn() {
+    local tag='[vodka] warning:'
+    if [[ -t 2 ]]; then tag=$'\033[1;33m[vodka] warning:\033[0m'; fi
+    printf '%s %s\n' "$tag" "$*" >&2
+}
+die() {
+    local tag='[vodka] error:'
+    if [[ -t 2 ]]; then tag=$'\033[1;31m[vodka] error:\033[0m'; fi
+    printf '%s %s\n' "$tag" "$*" >&2
+    exit 1
+}
+
+# Keep log files plain even when the terminal output is colored.
+strip_ansi() {
+    local esc=$'\033' bel=$'\007'
+    LC_ALL=C sed -u -E \
+        -e "s#${esc}\\[[0-9:;<=>?]*[ -/]*[@-~]##g" \
+        -e "s#${esc}\\][^${bel}${esc}]*(${bel}|${esc}\\\\)##g" \
+        -e "s#${esc}[@-Z\\\\-_]##g"
+}
 
 on_exit() {
-    if (( TUI_ACTIVE )); then
+    if (( TUI_ACTIVE )) && [[ -t 1 ]]; then
         printf '\033[?25h'
         tput rmcup 2>/dev/null || true
     fi
@@ -316,7 +338,9 @@ print_plan() {
     log "State      $STATE_DIR"
     log "Log        $LOG_FILE"
     [[ $MODE != play && $MODE != dry-run ]] || log "Console    $CONSOLE"
-    printf '\033[1;34m[vodka]\033[0m Command   '
+    local tag='[vodka]'
+    if [[ -t 1 ]]; then tag=$'\033[1;34m[vodka]\033[0m'; fi
+    printf '%s Command   ' "$tag"
     printf ' %q' "${CMD[@]}"
     printf '\n'
 }
@@ -429,12 +453,22 @@ run_action() {
     esac
 
     if (( INTERACTIVE )); then
-        "${CMD[@]}" 2>&1 | tee -a "$LOG_FILE"
-        return "${PIPESTATUS[0]}"
+        # Keep colors on the terminal, but strip them from the log copy.
+        exec 3>&1
+        "${CMD[@]}" 2>&1 | tee /dev/fd/3 | strip_ansi >> "$LOG_FILE"
+        local status=${PIPESTATUS[0]}
+        exec 3>&-
+        return "$status"
     fi
 
     # The title keeps this terminal's stdio, so the tee'd log has everything.
-    exec > >(tee -a "$LOG_FILE") 2>&1
+    if [[ -t 1 ]]; then
+        exec 3>&1
+        exec > >(tee /dev/fd/3 | strip_ansi >> "$LOG_FILE") 2>&1
+        exec 3>&-
+    else
+        exec > >(strip_ansi | tee -a "$LOG_FILE") 2>&1
+    fi
     exec "${CMD[@]}"
 }
 
@@ -451,8 +485,10 @@ show_log() {
     log "$file"
     if [[ -t 1 ]] && command -v less >/dev/null 2>&1; then
         less -R "$file"
-    else
+    elif [[ -t 1 ]]; then
         cat -- "$file"
+    else
+        strip_ansi < "$file"
     fi
 }
 
@@ -512,13 +548,17 @@ EOF
 
 tui_enter() {
     TUI_ACTIVE=1
-    tput smcup 2>/dev/null || true
-    printf '\033[?25l'
+    if [[ -t 1 ]]; then
+        tput smcup 2>/dev/null || true
+        printf '\033[?25l'
+    fi
 }
 
 tui_leave() {
-    printf '\033[?25h'
-    tput rmcup 2>/dev/null || true
+    if [[ -t 1 ]]; then
+        printf '\033[?25h'
+        tput rmcup 2>/dev/null || true
+    fi
     TUI_ACTIVE=0
 }
 
@@ -541,12 +581,14 @@ tui_menu() {
     local -a items=("$@")
     local n=${#items[@]} sel=0 i key
     while :; do
-        printf '\033[H\033[2J'
+        tui_clear
         tui_header
         printf '  %s\n\n' "$title"
         for ((i = 0; i < n; i++)); do
-            if (( i == sel )); then
+            if (( i == sel )) && [[ -t 1 ]]; then
                 printf '  \033[7m > %s \033[0m\n' "${items[i]}"
+            elif (( i == sel )); then
+                printf '  > %s\n' "${items[i]}"
             else
                 printf '     %s\n' "${items[i]}"
             fi
@@ -574,6 +616,7 @@ tui_pause() {
 }
 
 tui_clear() {
+    [[ -t 1 ]] || return 0
     printf '\033[H\033[2J'
 }
 
