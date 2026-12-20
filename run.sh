@@ -248,6 +248,7 @@ setup_env() {
     export LARP_DATA_DIR=$(winpath "$STATE_DIR/data")
     export LARP_CACHE_DIR=$(winpath "$STATE_DIR/cache")
     export LARP_SHADER_REPLACE=$(winpath "$VODKA_DIR/shader-replace")
+    export LARP_OWNED="${LARP_OWNED:-9PN4LLBR8RCH,9PLVSSH8849X}"
     export VKD3D_CONFIG="${VKD3D_CONFIG:-pipeline_library_app_cache}"
 
     # runinprefix skips Proton's setup_prefix(), so ask for the native DLLs.
