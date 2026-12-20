@@ -117,8 +117,9 @@ to Windows paths before launch: `LARP_FSR_PATH`, `LARP_DLSS_PATH`,
 `LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`.
 `LARP_FSR_PATH` and `LARP_XESS_PATH` default to
 `C:\windows\system32\umu\OptiScaler`, and `LARP_STREAMLINE_DIR` to
-`C:\windows\system32\umu\OptiScaler\streamline`. Other `LARP_*` tuning
-variables are passed through unchanged.
+`C:\windows\system32\umu\OptiScaler\streamline`. `LARP_OWNED` defaults to
+`9PN4LLBR8RCH,9PLVSSH8849X` (store add-ons the user owns). Other `LARP_*`
+tuning variables are passed through unchanged.
 
 ## Prefix, state and the game folder
 
