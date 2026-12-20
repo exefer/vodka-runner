@@ -13,7 +13,7 @@ launcher downloads a pinned version from GitHub, verifies its SHA-256 and runs
 ## Quick start
 
 Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
-`curl`, `tar`, `sha256sum`, a Proton Wineland build in Steam's
+`curl`, `unzip`, `sha256sum`, a Proton Wineland build in Steam's
 `compatibilitytools.d`, and `winetricks` (for Microsoft's shader compiler).
 
 ```bash
@@ -22,7 +22,8 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads VODKA 0.8.1 into `./vodka` (about 27 MB), creates
+The first launch downloads VODKA 0.8.1 (`vodka-win64.zip`, about 25 MB) into
+`./vodka`, creates
 the Wine prefix and installs `d3dcompiler_47` with winetricks. Later launches
 reuse `prefix/` and `state/`.
 

@@ -18,7 +18,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 VODKA_VERSION="${VODKA_VERSION:-0.8.1}"
 VODKA_REPO="${VODKA_REPO:-skuza-oss/vodka}"
-VODKA_ARCHIVE=vodka-linux-x86_64.tar.gz
+VODKA_ARCHIVE=vodka-win64.zip
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
 
 PROTON_DIR="${PROTON_DIR:-}"
@@ -187,7 +187,7 @@ vodka_installed() {
 download_vodka() {
     local base tmp expected actual old=
     base="https://github.com/$VODKA_REPO/releases/download/v$VODKA_VERSION"
-    for tool in curl tar sha256sum; do
+    for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
     done
 
@@ -207,7 +207,8 @@ download_vodka() {
     actual=$(sha256sum "$tmp/$VODKA_ARCHIVE" | awk '{ print $1 }')
     [[ $actual == "$expected" ]] || die "checksum mismatch for $VODKA_ARCHIVE"
 
-    tar -xzf "$tmp/$VODKA_ARCHIVE" -C "$tmp"
+    unzip -q "$tmp/$VODKA_ARCHIVE" -d "$tmp/vodka" ||
+        die "could not extract $VODKA_ARCHIVE"
     [[ -f $tmp/vodka/vodka.exe && -d $tmp/vodka/shader-replace ]] ||
         die "the archive does not contain a complete VODKA folder"
 
