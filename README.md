@@ -152,7 +152,8 @@ rm -rf prefix state/cache      # keeps saves in state/data
 The title runs with `proton runinprefix`, so Proton, Wine and `vodka.exe` share
 this terminal's stdio. Output is tee'd to `logs/<date>.log`, and
 `logs/latest.log` is a relative symlink to the newest launch:
-`tail -F logs/latest.log` follows it across runs. Read logs with `less -R`
+`tail -F logs/latest.log` follows it across runs. The log omits ANSI escape
+codes; the terminal keeps its colors. Read logs with `less -R`
 (the menu's **Latest log** or `./run.sh --log`). In the menu, launch output
 stays in the terminal; from the command line `run.sh` ends with `exec`, so the
 exit status is the title's.
