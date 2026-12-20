@@ -22,7 +22,7 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads VODKA 0.8.1 (`vodka-win64.zip`, about 25 MB) into
+The first launch downloads VODKA 0.9.0-rc.1 (`vodka-win64.zip`, about 25 MB) into
 `./vodka`, creates
 the Wine prefix and installs `d3dcompiler_47` with winetricks. Later launches
 reuse `prefix/` and `state/`.
@@ -94,7 +94,7 @@ environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VODKA_VERSION` | `0.8.1` | pinned VODKA release tag to download |
+| `VODKA_VERSION` | `0.9.0-rc.1` | pinned VODKA release tag to download |
 | `VODKA_DIR` | `./vodka` | downloaded release folder |
 | `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
 | `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |
