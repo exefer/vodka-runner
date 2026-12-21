@@ -138,10 +138,14 @@ stays beside `run.sh`:
 Proton expects the Wine prefix one level below the compatdata folder, hence
 `prefix/pfx`. A missing prefix is created once with `proton run wineboot -u`,
 then Microsoft's `d3dcompiler_47` is installed with `winetricks -q
-d3dcompiler_47`. Wine's builtin compiler cannot compile the host shaders, so
-the launcher requests the native DLL (`d3dcompiler_47=n`) and runs with native
-`d3d12`, `d3d12core` and `dxgi`. When `PROTON_DIR` changes, the prefix is
-refreshed once for the new build. To start over:
+d3dcompiler_47`. Every launch uses Proton's own `proton run` entry point, which
+runs `setup_prefix()` with the current environment, so a Proton upgrade
+refreshes the Wine links and environment-dependent prefix files (for example
+`PROTON_NVIDIA_NVCUDA`) are updated immediately. `PROTON_NATIVE_STEAM=1`
+bypasses Proton's `steam.exe` helper so `vodka.exe` keeps this terminal's
+stdio and exit status. Wine's builtin compiler cannot compile the host
+shaders, so the launcher requests the native DLL (`d3dcompiler_47=n`) and runs
+with native `d3d12`, `d3d12core` and `dxgi`. To start over:
 
 ```bash
 rm -rf prefix state/cache      # keeps saves in state/data
@@ -149,8 +153,9 @@ rm -rf prefix state/cache      # keeps saves in state/data
 
 ## Logging
 
-The title runs with `proton runinprefix`, so Proton, Wine and `vodka.exe` share
-this terminal's stdio. Output is tee'd to `logs/<date>.log`, and
+The title runs with `proton run` and `PROTON_NATIVE_STEAM=1`, so Proton,
+Wine and `vodka.exe` share this terminal's stdio. Output is tee'd to
+`logs/<date>.log`, and
 `logs/latest.log` is a relative symlink to the newest launch:
 `tail -F logs/latest.log` follows it across runs. The log omits ANSI escape
 codes; the terminal keeps its colors. Read logs with `less -R`
