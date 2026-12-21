@@ -266,6 +266,9 @@ setup_env() {
     export STEAM_COMPAT_TOOL_PATHS="$PROTON_DIR"
     export STEAM_COMPAT_APP_ID=0 SteamAppId=0 SteamGameId=0
     export PROTON_LOG_DIR="$LOG_DIR"
+    # Native Steam mode bypasses the steam.exe helper so VODKA keeps this
+    # terminal's stdio and exit code.
+    export PROTON_NATIVE_STEAM=1
 
     export LARP_GAME_DIR=$(winpath "$GAME_DIR")
     export LARP_DATA_DIR=$(winpath "$STATE_DIR/data")
@@ -274,7 +277,6 @@ setup_env() {
     export LARP_OWNED="${LARP_OWNED:-9PN4LLBR8RCH,9PLVSSH8849X}"
     export VKD3D_CONFIG="${VKD3D_CONFIG:-pipeline_library_app_cache}"
 
-    # runinprefix skips Proton's setup_prefix(), so ask for the native DLLs.
     export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d12=n;d3d12core=n;dxgi=n"
     native_compiler && export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3dcompiler_47=n"
 
@@ -309,22 +311,22 @@ build_cmd() {
 
     case $run_mode in
         play)
-            CMD=("$PROTON_DIR/proton" runinprefix "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$vodka" \
                 run "$(winpath "$GAME_DIR/$GAME_EXE")" --execute)
             [[ -z $CONSOLE ]] || CMD+=(--console "$CONSOLE")
             (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
         prepare)
-            CMD=("$PROTON_DIR/proton" runinprefix "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$vodka" \
                 prepare-shaders "$(winpath "$GAME_DIR")" --prepare-mode "$PREPARE_MODE")
             (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
         translate)
-            CMD=("$PROTON_DIR/proton" runinprefix "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$vodka" \
                 translate "$(winpath "$GAME_DIR")")
             (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
         config)
-            CMD=("$PROTON_DIR/proton" runinprefix "$vodka" config) ;;
+            CMD=("$PROTON_DIR/proton" run "$vodka" config) ;;
         winecfg)
-            CMD=("$PROTON_DIR/proton" runinprefix winecfg) ;;
+            CMD=("$PROTON_DIR/proton" run winecfg) ;;
     esac
 }
 
@@ -377,29 +379,13 @@ wine_links_ok() {
 }
 
 ensure_prefix() {
-    local stamp=$PREFIX_DIR/.proton-build
-
-    # Proton symlinks the prefix's Wine DLLs into its own build. A different
-    # Proton leaves those links dangling, so refresh the prefix once per build.
-    if [[ -d $PREFIX_DIR/pfx && -f $stamp && $(<"$stamp") == "$PROTON_DIR" ]] &&
-        wine_links_ok; then
-        return
-    fi
-
-    if [[ -d $PREFIX_DIR/pfx ]]; then
-        log "refreshing the Wine prefix for ${PROTON_DIR##*/}"
-        "$PROTON_DIR/proton" run wineboot -u ||
-            warn "could not refresh the prefix"
-        if ! wine_links_ok; then
-            warn "the prefix still points at another Proton build; recreating it"
-            rm -rf -- "$PREFIX_DIR/pfx"
-        fi
-    fi
+    # `proton run` refreshes the prefix on every launch. Create it up front on
+    # the first run so winetricks can install the native compiler before VODKA.
     if [[ ! -d $PREFIX_DIR/pfx ]]; then
         log "creating the Wine prefix (one time)"
-        "$PROTON_DIR/proton" run wineboot -u || die "could not create $PREFIX_DIR/pfx"
+        "$PROTON_DIR/proton" run wineboot -u ||
+            die "could not create $PREFIX_DIR/pfx"
     fi
-    printf '%s\n' "$PROTON_DIR" > "$stamp"
 
     native_compiler && return
     if command -v winetricks >/dev/null 2>&1; then
