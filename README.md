@@ -54,7 +54,7 @@ lists the same actions as command-line options.
 | `--translate` | translate shaders only (no pipelines) |
 | `--config` | print VODKA's data and cache paths |
 | `--winecfg` | open the prefix's Wine settings |
-| `--update` | download the pinned VODKA release again |
+| `--update` | download the pinned VODKA release again (preserves mods) |
 | `--shortcut` | install a desktop entry and the game icon |
 | `--log` | show the newest launch log |
 | `--console PROFILE` | `series-x` (default) or `series-s` |
@@ -86,6 +86,15 @@ so the first launch does not translate shaders while it plays:
 `--translate` translates the title's shaders and reports what the translator
 cannot handle yet, without creating pipelines. Preparation takes a while once;
 the cache survives updating the launcher and `prefix/`.
+
+## Mods
+
+Native mods (`.dll`, `.asi`) go in `vodka/mods/` beside `vodka.exe`; VODKA's
+launcher stores their enabled/disabled state in that folder. `--update` and
+automatic release updates replace the pinned VODKA files but carry over
+`vodka/mods/` and other user-added files in `vodka/` (such as VISE plugins,
+scripts and settings). Delete `vodka/` to return to a clean release without
+local mods.
 
 ## Settings
 

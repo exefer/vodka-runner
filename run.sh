@@ -206,6 +206,34 @@ vodka_installed() {
     [[ $version == "$VODKA_VERSION" ]]
 }
 
+# Carry user files from the previous install into the new release. Release
+# files and shader-replace come from the archive, so mods, VISE and local
+# settings survive updates.
+preserve_user_files() {
+    local old=$1 new=$2 entry name dest
+    for entry in "$old"/* "$old"/.[!.]* "$old"/..?*; do
+        [[ -e $entry || -L $entry ]] || continue
+        name=${entry##*/}
+        case $name in
+            .version|vodka.exe|vodka-launcher.exe|larp.exe|LICENSE|README.md|CHANGELOG.md|linux|licenses|shader-replace)
+                continue ;;
+        esac
+        dest=$new/$name
+        if [[ -d $entry && ! -L $entry ]]; then
+            if [[ -d $dest && ! -L $dest ]]; then
+                cp -a -n -- "$entry/." "$dest/" ||
+                    die "could not preserve $entry"
+            elif [[ ! -e $dest && ! -L $dest ]]; then
+                cp -a -- "$entry" "$new/" ||
+                    die "could not preserve $entry"
+            fi
+        elif [[ ! -e $dest && ! -L $dest ]]; then
+            cp -a -- "$entry" "$new/" ||
+                die "could not preserve $entry"
+        fi
+    done
+}
+
 download_vodka() {
     local base tmp expected actual old=
     base="https://github.com/$VODKA_REPO/releases/download/v$VODKA_VERSION"
@@ -235,6 +263,10 @@ download_vodka() {
         die "the archive does not contain a complete VODKA folder"
 
     if [[ -e $VODKA_DIR ]]; then
+        if [[ -e $VODKA_DIR/mods || -L $VODKA_DIR/mods ]]; then
+            log "preserving mods from the previous install"
+        fi
+        preserve_user_files "$VODKA_DIR" "$tmp/vodka"
         old="$VODKA_DIR.old.$$"
         mv -- "$VODKA_DIR" "$old"
     fi
