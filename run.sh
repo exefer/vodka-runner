@@ -16,7 +16,7 @@ set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-VODKA_VERSION="${VODKA_VERSION:-0.9.0-rc.3}"
+VODKA_VERSION="${VODKA_VERSION:-0.9.0-rc.4}"
 VODKA_REPO="${VODKA_REPO:-skuza-oss/vodka}"
 VODKA_ARCHIVE=vodka-win64.zip
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
