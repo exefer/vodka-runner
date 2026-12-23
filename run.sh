@@ -14,11 +14,17 @@
 
 set -Eeuo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=${BASH_SOURCE[0]%/*}
+if [[ $SCRIPT_DIR == "${BASH_SOURCE[0]}" ]]; then
+    SCRIPT_DIR=.
+elif [[ -z $SCRIPT_DIR ]]; then
+    SCRIPT_DIR=/
+fi
+SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
 VODKA_VERSION="${VODKA_VERSION:-0.9.1}"
 VODKA_REPO="${VODKA_REPO:-skuza/vodka}"
-VODKA_ARCHIVE=vodka-win64.zip
+VODKA_ARCHIVE='vodka-win64.zip'
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
 
 PROTON_DIR="${PROTON_DIR:-}"
@@ -27,8 +33,8 @@ STEAM_DIR="${STEAM_DIR:-$HOME/.steam/root}"
 GAME_NAME="${GAME_NAME:-GTA6.Xbox.v1.0.2.1}"
 GAME_DIR="${GAME_DIR:-}"
 if [[ -z $GAME_DIR ]]; then
-    GAME_DIR=$(dirname -- "$SCRIPT_DIR")/$GAME_NAME
-    [[ -d $GAME_DIR ]] || GAME_DIR="$HOME/Games/$GAME_NAME"
+    GAME_DIR=${SCRIPT_DIR%/*}/$GAME_NAME
+    [[ -d $GAME_DIR ]] || GAME_DIR=$HOME/Games/$GAME_NAME
 fi
 GAME_EXE="${GAME_EXE:-game_scarlett_master.exe}"
 CONSOLE="${CONSOLE:-series-x}"
@@ -119,15 +125,21 @@ winpath() {
 }
 
 set_game() {
-    local path=$1
+    local path=$1 dir
     if [[ -d $path ]]; then
-        GAME_DIR=$(abs_path "$path")
+        GAME_DIR=${ abs_path "$path"; }
         if [[ ! -f $GAME_DIR/$GAME_EXE && -f $GAME_DIR/game/$GAME_EXE ]]; then
             GAME_DIR=$GAME_DIR/game
         fi
     elif [[ -f $path ]]; then
-        GAME_DIR=$(cd -- "$(dirname -- "$path")" && pwd)
-        GAME_EXE=$(basename -- "$path")
+        dir=${path%/*}
+        if [[ $dir == "$path" ]]; then
+            dir=.
+        elif [[ -z $dir ]]; then
+            dir=/
+        fi
+        GAME_DIR=$(cd -- "$dir" && pwd)
+        GAME_EXE=${path##*/}
     else
         die "no such game file or folder: $path"
     fi
@@ -175,19 +187,18 @@ parse_args() {
 }
 
 normalize_paths() {
-    VODKA_DIR=$(abs_path "$VODKA_DIR")
-    PREFIX_DIR=$(abs_path "$PREFIX_DIR")
-    STATE_DIR=$(abs_path "$STATE_DIR")
-    LOG_DIR=$(abs_path "$LOG_DIR")
-    GAME_DIR=$(abs_path "$GAME_DIR")
-    STEAM_DIR=$(abs_path "$STEAM_DIR")
-    [[ -z $PROTON_DIR ]] || PROTON_DIR=$(abs_path "$PROTON_DIR")
+    local key
+    for key in VODKA_DIR PREFIX_DIR STATE_DIR LOG_DIR GAME_DIR STEAM_DIR; do
+        local -n path=$key
+        path=${ abs_path "$path"; }
+    done
+    [[ -z $PROTON_DIR ]] || PROTON_DIR=${ abs_path "$PROTON_DIR"; }
 }
 
 find_proton() {
     if [[ -z $PROTON_DIR ]]; then
-        PROTON_DIR=$(find "$STEAM_DIR/compatibilitytools.d" -maxdepth 1 \
-            -type d -name 'proton-wineland-*' 2>/dev/null | sort -V | tail -n 1)
+        PROTON_DIR=${ find "$STEAM_DIR/compatibilitytools.d" -maxdepth 1 \
+            -type d -name 'proton-wineland-*' 2>/dev/null | sort -V | tail -n 1; }
         [[ -n $PROTON_DIR ]] ||
             die "no proton-wineland-* in $STEAM_DIR/compatibilitytools.d; set PROTON_DIR"
     fi
@@ -195,8 +206,10 @@ find_proton() {
 }
 
 native_compiler() {
-    local dll=$PREFIX_DIR/pfx/drive_c/windows/system32/d3dcompiler_47.dll
-    [[ -f $dll ]] && (( $(stat -c %s "$dll") > 1000000 ))
+    local dll=$PREFIX_DIR/pfx/drive_c/windows/system32/d3dcompiler_47.dll size
+    [[ -f $dll ]] || return 1
+    size=${ stat -c %s -- "$dll"; }
+    (( size > 1000000 ))
 }
 
 vodka_installed() {
@@ -235,13 +248,13 @@ preserve_user_files() {
 }
 
 download_vodka() {
-    local base tmp expected actual old=
+    local base tmp expected actual old line hash name
     base="https://git.vodka.build/$VODKA_REPO/releases/download/v$VODKA_VERSION"
     for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
     done
 
-    tmp=$(mktemp -d -- "$SCRIPT_DIR/.vodka-download.XXXXXX")
+    tmp=${ mktemp -d -- "$SCRIPT_DIR/.vodka-download.XXXXXX"; }
     CLEANUP=$tmp
     log "downloading VODKA $VODKA_VERSION"
     curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 \
@@ -251,10 +264,17 @@ download_vodka() {
         -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt" ||
         die "could not download $base/SHA256SUMS.txt"
 
-    expected=$(tr -d '\r' < "$tmp/SHA256SUMS.txt" |
-        awk -v f="$VODKA_ARCHIVE" '$2 == f { print $1 }')
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        read -r hash name <<< "$line"
+        if [[ $name == "$VODKA_ARCHIVE" ]]; then
+            expected=$hash
+            break
+        fi
+    done < "$tmp/SHA256SUMS.txt"
     [[ -n $expected ]] || die "SHA256SUMS.txt has no entry for $VODKA_ARCHIVE"
-    actual=$(sha256sum "$tmp/$VODKA_ARCHIVE" | awk '{ print $1 }')
+    actual=${ sha256sum "$tmp/$VODKA_ARCHIVE"; }
+    actual=${actual%% *}
     [[ $actual == "$expected" ]] || die "checksum mismatch for $VODKA_ARCHIVE"
 
     unzip -q "$tmp/$VODKA_ARCHIVE" -d "$tmp/vodka" ||
@@ -272,7 +292,7 @@ download_vodka() {
     fi
     mv -- "$tmp/vodka" "$VODKA_DIR"
     printf '%s\n' "$VODKA_VERSION" > "$VODKA_DIR/.version"
-    [[ -z $old ]] || rm -rf -- "$old"
+    [[ -z ${old:-} ]] || rm -rf -- "$old"
     rm -rf -- "$tmp"
     CLEANUP=
     log "VODKA $VODKA_VERSION installed in $VODKA_DIR"
@@ -302,19 +322,20 @@ setup_env() {
     # terminal's stdio and exit code.
     export PROTON_NATIVE_STEAM=1
 
-    export LARP_GAME_DIR=$(winpath "$GAME_DIR")
-    export LARP_DATA_DIR=$(winpath "$STATE_DIR/data")
-    export LARP_CACHE_DIR=$(winpath "$STATE_DIR/cache")
-    export LARP_SHADER_REPLACE=$(winpath "$VODKA_DIR/shader-replace")
+    LARP_GAME_DIR=${ winpath "$GAME_DIR"; }
+    LARP_DATA_DIR=${ winpath "$STATE_DIR/data"; }
+    LARP_CACHE_DIR=${ winpath "$STATE_DIR/cache"; }
+    LARP_SHADER_REPLACE=${ winpath "$VODKA_DIR/shader-replace"; }
+    export LARP_GAME_DIR LARP_DATA_DIR LARP_CACHE_DIR LARP_SHADER_REPLACE
     export LARP_OWNED="${LARP_OWNED:-9PN4LLBR8RCH,9PLVSSH8849X}"
     export VKD3D_CONFIG="${VKD3D_CONFIG:-pipeline_library_app_cache}"
 
     export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d12=n;d3d12core=n;dxgi=n"
-    native_compiler && export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3dcompiler_47=n"
+    native_compiler && WINEDLLOVERRIDES+=";d3dcompiler_47=n"
 
     if (( DEBUG )); then
         export VKD3D_DEBUG="${VKD3D_DEBUG:-warn}"
-        export VKD3D_CONFIG="$VKD3D_CONFIG,breadcrumbs"
+        VKD3D_CONFIG+=",breadcrumbs"
     fi
 
     # Optional runtime folders and files: accept Linux paths, hand VODKA
@@ -322,15 +343,15 @@ setup_env() {
     export LARP_FSR_PATH="${LARP_FSR_PATH:-C:\windows\system32\umu\OptiScaler}"
     export LARP_STREAMLINE_DIR="${LARP_STREAMLINE_DIR:-C:\windows\system32\umu\OptiScaler\streamline}"
     export LARP_XESS_PATH="${LARP_XESS_PATH:-C:\windows\system32\umu\OptiScaler}"
-    local key value
+    local key
     for key in LARP_FSR_PATH LARP_DLSS_PATH LARP_DLSS_INT8_DIR \
         LARP_STREAMLINE_DIR LARP_XESS_PATH LARP_SDL_PATH LARP_MODS_DIR \
         LARP_MNK_BINDINGS LARP_MFG_UNLOCKER LARP_LOG_FILE; do
-        value=${!key:-}
-        [[ -n $value ]] || continue
+        local -n value=$key
+        [[ -n ${value:-} ]] || continue
         case $value in
             [A-Za-z]:[\\/]*|\\\\*) continue ;;
-            /*) export "$key=$(winpath "$value")" ;;
+            /*) value=${ winpath "$value"; }; export "${key?}" ;;
             *) die "$key needs an absolute Linux or Windows path" ;;
         esac
     done
@@ -344,17 +365,17 @@ build_cmd() {
     case $run_mode in
         play)
             CMD=("$PROTON_DIR/proton" run "$vodka" \
-                run "$(winpath "$GAME_DIR/$GAME_EXE")" --execute)
+                run "${ winpath "$GAME_DIR/$GAME_EXE"; }" --execute)
             [[ -z $CONSOLE ]] || CMD+=(--console "$CONSOLE")
-            (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
+            CMD+=("${EXTRA_ARGS[@]}") ;;
         prepare)
             CMD=("$PROTON_DIR/proton" run "$vodka" \
-                prepare-shaders "$(winpath "$GAME_DIR")" --prepare-mode "$PREPARE_MODE")
-            (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
+                prepare-shaders "${ winpath "$GAME_DIR"; }" --prepare-mode "$PREPARE_MODE")
+            CMD+=("${EXTRA_ARGS[@]}") ;;
         translate)
             CMD=("$PROTON_DIR/proton" run "$vodka" \
-                translate "$(winpath "$GAME_DIR")")
-            (( ${#EXTRA_ARGS[@]} == 0 )) || CMD+=("${EXTRA_ARGS[@]}") ;;
+                translate "${ winpath "$GAME_DIR"; }")
+            CMD+=("${EXTRA_ARGS[@]}") ;;
         config)
             CMD=("$PROTON_DIR/proton" run "$vodka" config) ;;
         winecfg)
@@ -371,7 +392,7 @@ print_plan() {
     log "Prefix     $PREFIX_DIR  (Wine prefix: $PREFIX_DIR/pfx)"
     log "State      $STATE_DIR"
     log "Log        $LOG_FILE"
-    [[ $MODE != play && $MODE != dry-run ]] || log "Console    $CONSOLE"
+    [[ $MODE == play || $MODE == dry-run ]] && log "Console    $CONSOLE"
     local tag='[vodka]'
     if [[ -t 1 ]]; then tag=$'\033[1;34m[vodka]\033[0m'; fi
     printf '%s Command   ' "$tag"
@@ -388,8 +409,9 @@ check_env() {
         warn "Microsoft's d3dcompiler_47.dll is not in the prefix"
         warn "  WINEPREFIX=\"$PREFIX_DIR/pfx\" winetricks -q d3dcompiler_47"
     fi
-    vodka_installed || [[ $MODE == winecfg ]] ||
+    if ! vodka_installed && [[ $MODE != winecfg ]]; then
         warn "VODKA $VODKA_VERSION is not installed; run ./run.sh --update"
+    fi
     if [[ $MODE == play || $MODE == prepare || $MODE == translate ]]; then
         [[ -f $GAME_DIR/$GAME_EXE ]] || die "title not found: $GAME_DIR/$GAME_EXE"
     elif [[ ! -f $GAME_DIR/$GAME_EXE ]]; then
@@ -397,7 +419,7 @@ check_env() {
     fi
     if [[ $MODE == check ]]; then
         local nice
-        nice=$(ulimit -He)
+        nice=${ ulimit -He; }
         if [[ $nice != unlimited ]] && (( nice <= 20 )); then
             warn "thread priorities are capped (RLIMIT_NICE hard = $nice)"
         fi
@@ -407,7 +429,7 @@ check_env() {
 wine_links_ok() {
     local dir=$PREFIX_DIR/pfx/drive_c/windows/system32
     [[ -d $dir ]] &&
-        [[ -z $(find "$dir" -maxdepth 1 -xtype l -print -quit 2>/dev/null) ]]
+        [[ -z ${ find "$dir" -maxdepth 1 -xtype l -print -quit 2>/dev/null; } ]]
 }
 
 ensure_prefix() {
@@ -422,10 +444,8 @@ ensure_prefix() {
     native_compiler && return
     if command -v winetricks >/dev/null 2>&1; then
         log "installing Microsoft's d3dcompiler_47"
-        if PATH="$PROTON_DIR/files/bin:$PATH" WINEPREFIX="$PREFIX_DIR/pfx" \
+        if ! PATH="$PROTON_DIR/files/bin:$PATH" WINEPREFIX="$PREFIX_DIR/pfx" \
             winetricks -q d3dcompiler_47; then
-            :
-        else
             warn "winetricks could not install d3dcompiler_47"
         fi
     else
@@ -441,7 +461,9 @@ run_action() {
         play|prepare|translate|config) ensure_vodka ;;
     esac
 
-    LOG_FILE="$LOG_DIR/$(date +%Y-%m-%d_%H-%M-%S).log"
+    local stamp
+    printf -v stamp '%(%Y-%m-%d_%H-%M-%S)T' -1
+    LOG_FILE=$LOG_DIR/$stamp.log
     setup_env
     build_cmd
     print_plan
@@ -459,7 +481,7 @@ run_action() {
     ensure_prefix
 
     # Stable path for tail -F and the menu; relative so the repo can move.
-    ln -sfn -- "$(basename -- "$LOG_FILE")" "$LOG_DIR/latest.log" ||
+    ln -sfn -- "${LOG_FILE##*/}" "$LOG_DIR/latest.log" ||
         warn "could not update $LOG_DIR/latest.log"
 
     case $MODE in
@@ -491,10 +513,15 @@ run_action() {
 }
 
 show_log() {
-    local file=$LOG_DIR/latest.log
+    local file=$LOG_DIR/latest.log candidate
     if [[ ! -f $file ]]; then
-        file=$(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -printf '%T@ %p\n' \
-            2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+        file=
+        for candidate in "$LOG_DIR"/*.log; do
+            [[ -f $candidate ]] || continue
+            if [[ -z $file || $candidate -nt $file ]]; then
+                file=$candidate
+            fi
+        done
     fi
     if [[ -z $file ]]; then
         warn "no logs in $LOG_DIR yet"
@@ -519,8 +546,9 @@ install_shortcut() {
     local size
 
     if [[ ! -f $icon ]]; then
-        icon=$(find "$GAME_DIR" -maxdepth 1 -type f -name 'xbs_logo_*.png' \
-            -printf '%s %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+        icon=${ find "$GAME_DIR" -maxdepth 1 -type f -name 'xbs_logo_*.png' \
+            -printf '%s %p\n' 2>/dev/null | sort -nr | head -n 1; }
+        icon=${icon#* }
     fi
     mkdir -p -- "$apps"
     if [[ -n $icon ]]; then
@@ -557,10 +585,12 @@ EOF
     if command -v desktop-file-validate >/dev/null 2>&1; then
         desktop-file-validate "$entry" || warn "desktop-file-validate reported problems"
     fi
-    command -v gtk-update-icon-cache >/dev/null 2>&1 &&
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -t "$icons" >/dev/null 2>&1 || true
-    command -v update-desktop-database >/dev/null 2>&1 &&
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$apps" >/dev/null 2>&1 || true
+    fi
     log "shortcut installed: $entry"
 }
 
@@ -583,10 +613,10 @@ tui_leave() {
 tui_header() {
     local v=missing p=auto x=missing g=missing
     if [[ -f $VODKA_DIR/vodka.exe ]]; then
-        v=$(cat "$VODKA_DIR/.version" 2>/dev/null) || v=
+        [[ -r $VODKA_DIR/.version ]] && v=$(<"$VODKA_DIR/.version")
         v=${v:-installed}
     fi
-    [[ -z $PROTON_DIR ]] || p=${PROTON_DIR##*/}
+    [[ -n $PROTON_DIR ]] && p=${PROTON_DIR##*/}
     [[ -d $PREFIX_DIR/pfx ]] && x=ready
     [[ -f $GAME_DIR/$GAME_EXE ]] && g=found
     printf '  vodka-runner   VODKA %s (%s)   Proton %s\n' "$VODKA_VERSION" "$v" "$p"
@@ -638,18 +668,23 @@ tui_clear() {
     printf '\033[H\033[2J'
 }
 
-tui_run() {
-    local status=0
+tui_task() {
+    local show_status=$1 status=0
+    shift
     tui_leave
     tui_clear
-    ( run_action ) || status=$?
+    ( "$@" ) || status=$?
     if (( status == 0 )); then
         tui_pause "done"
-    else
+    elif (( show_status )); then
         tui_pause "exit status $status"
+    else
+        tui_pause "failed"
     fi
     tui_enter
 }
+
+tui_run() { tui_task 1 run_action; }
 
 tui_prepare() {
     local -a modes=(full balanced fast)
@@ -662,31 +697,9 @@ tui_prepare() {
     tui_run
 }
 
-tui_update() {
-    local status=0
-    tui_leave
-    tui_clear
-    ( download_vodka ) || status=$?
-    if (( status == 0 )); then
-        tui_pause "done"
-    else
-        tui_pause "failed"
-    fi
-    tui_enter
-}
+tui_update() { tui_task 0 download_vodka; }
 
-tui_shortcut() {
-    local status=0
-    tui_leave
-    tui_clear
-    ( install_shortcut ) || status=$?
-    if (( status == 0 )); then
-        tui_pause "done"
-    else
-        tui_pause "failed"
-    fi
-    tui_enter
-}
+tui_shortcut() { tui_task 0 install_shortcut; }
 
 tui() {
     INTERACTIVE=1
