@@ -17,7 +17,7 @@ set -Eeuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 VODKA_VERSION="${VODKA_VERSION:-0.9.0}"
-VODKA_REPO="${VODKA_REPO:-skuza-oss/vodka}"
+VODKA_REPO="${VODKA_REPO:-skuza/vodka}"
 VODKA_ARCHIVE=vodka-win64.zip
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
 
@@ -236,7 +236,7 @@ preserve_user_files() {
 
 download_vodka() {
     local base tmp expected actual old=
-    base="https://github.com/$VODKA_REPO/releases/download/v$VODKA_VERSION"
+    base="https://git.vodka.build/$VODKA_REPO/releases/download/v$VODKA_VERSION"
     for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
     done
