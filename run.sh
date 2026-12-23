@@ -22,7 +22,7 @@ elif [[ -z $SCRIPT_DIR ]]; then
 fi
 SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
-VODKA_VERSION="${VODKA_VERSION:-0.9.1}"
+VODKA_VERSION="${VODKA_VERSION:-0.9.2}"
 VODKA_REPO="${VODKA_REPO:-skuza/vodka}"
 VODKA_ARCHIVE='vodka-win64.zip'
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
