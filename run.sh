@@ -249,7 +249,7 @@ preserve_user_files() {
 
 download_vodka() {
     local base tmp expected actual old line hash name
-    base="https://git.vodka.build/$VODKA_REPO/releases/download/v$VODKA_VERSION"
+    base="https://git.gtahub.st/$VODKA_REPO/releases/download/v$VODKA_VERSION"
     for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
     done

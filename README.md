@@ -2,7 +2,7 @@
 
 Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) on Linux with
 [Proton Wineland](https://github.com/nanomatters/proton-salkim) and
-[VODKA](https://git.vodka.build/skuza/vodka).
+[VODKA](https://git.gtahub.st/skuza/vodka).
 
 VODKA supplies the console-only libraries the Xbox GDK title imports (`xmem.dll`,
 `d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64 code. Its D3D12
@@ -178,7 +178,7 @@ exit status is the title's.
 ## Troubleshooting
 
 - **Checksum or download error** — no files were installed. Check network
-  access to `git.vodka.build/skuza/vodka/releases`, or set `VODKA_DIR` to an
+  access to `git.gtahub.st/skuza/vodka/releases`, or set `VODKA_DIR` to an
   existing extracted release and clear `--update`.
 - **`d3dcompiler_47` warning** — run
   `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`, or delete
