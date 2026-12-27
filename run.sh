@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # vodka-runner: run GTA VI (Xbox Series X|S retail) on Linux.
 #
-# Downloads a pinned VODKA release (prebuilt vodka.exe) and runs it under
-# Proton with a Wine prefix in ./prefix. VODKA supplies the Xbox GDK libraries
-# the retail exe imports; vkd3d-proton translates D3D12 to Vulkan.
+# Downloads a pinned VODKA Continued release (prebuilt vodka-continued.exe) and
+# runs it under Proton with a Wine prefix in ./prefix. VODKA supplies the Xbox
+# GDK libraries the retail exe imports; vkd3d-proton translates D3D12 to Vulkan.
 #
 #   ./run.sh              interactive menu
 #   ./run.sh --play       launch
@@ -23,8 +23,8 @@ fi
 SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
 VODKA_VERSION="${VODKA_VERSION:-0.9.2}"
-VODKA_REPO="${VODKA_REPO:-skuza/vodka}"
-VODKA_ARCHIVE='vodka-win64.zip'
+VODKA_REPO="${VODKA_REPO:-ClemEsBot1/vodka-continued}"
+VODKA_ARCHIVE='vodka-continued-win64.zip'
 VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
 
 PROTON_DIR="${PROTON_DIR:-}"
@@ -107,7 +107,7 @@ Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- VODKA_ARGS...]
   --log                  show the newest launch log
   --console PROFILE      series-x (default) or series-s
   --debug                VKD3D diagnostics (warn + breadcrumbs)
-  -- ARGS...             pass ARGS to vodka.exe
+  -- ARGS...             pass ARGS to vodka-continued.exe
 
 Environment: VODKA_VERSION, VODKA_DIR, PROTON_DIR, STEAM_DIR, GAME_NAME,
 GAME_DIR, GAME_EXE, CONSOLE, PREFIX_DIR, STATE_DIR, LOG_DIR, VKD3D_CONFIG.
@@ -214,7 +214,7 @@ native_compiler() {
 
 vodka_installed() {
     local version=
-    [[ -f $VODKA_DIR/vodka.exe && -d $VODKA_DIR/shader-replace ]] || return 1
+    [[ -f $VODKA_DIR/vodka-continued.exe && -d $VODKA_DIR/shader-replace ]] || return 1
     [[ -f $VODKA_DIR/.version ]] && version=$(<"$VODKA_DIR/.version")
     [[ $version == "$VODKA_VERSION" ]]
 }
@@ -225,7 +225,7 @@ preserve_user_files() {
         [[ -e $entry || -L $entry ]] || continue
         name=${entry##*/}
         case $name in
-            .version|vodka.exe|vodka-launcher.exe|larp.exe|LICENSE|README.md|CHANGELOG.md|linux|licenses|shader-replace)
+            .version|vodka.exe|vodka-launcher.exe|larp.exe|vodka-continued.exe|vodka-continued-launcher.exe|LICENSE|README.md|CHANGELOG.md|linux|licenses|native|scripts|shader-replace)
                 continue ;;
         esac
         dest=$new/$name
@@ -246,7 +246,7 @@ preserve_user_files() {
 
 download_vodka() {
     local base tmp expected actual old line hash name
-    base="https://git.gtahub.st/$VODKA_REPO/releases/download/v$VODKA_VERSION"
+    base="https://git.gtahub.st/$VODKA_REPO/releases/download/vodka-continued-$VODKA_VERSION"
     for tool in curl unzip sha256sum; do
         command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
     done
@@ -276,7 +276,7 @@ download_vodka() {
 
     unzip -q "$tmp/$VODKA_ARCHIVE" -d "$tmp/vodka" ||
         die "could not extract $VODKA_ARCHIVE"
-    [[ -f $tmp/vodka/vodka.exe && -d $tmp/vodka/shader-replace ]] ||
+    [[ -f $tmp/vodka/vodka-continued.exe && -d $tmp/vodka/shader-replace ]] ||
         die "the archive does not contain a complete VODKA folder"
 
     if [[ -e $VODKA_DIR ]]; then
@@ -299,7 +299,7 @@ ensure_vodka() {
     if vodka_installed; then
         return
     fi
-    if [[ -f $VODKA_DIR/vodka.exe ]]; then
+    if [[ -f $VODKA_DIR/vodka-continued.exe || -f $VODKA_DIR/vodka.exe ]]; then
         warn "installed VODKA is not $VODKA_VERSION; updating"
     fi
     download_vodka
@@ -356,7 +356,7 @@ setup_env() {
 
 build_cmd() {
     local run_mode=$MODE
-    local vodka=$VODKA_DIR/vodka.exe
+    local vodka=$VODKA_DIR/vodka-continued.exe
     [[ $run_mode == check || $run_mode == dry-run ]] && run_mode=play
 
     case $run_mode in
@@ -609,7 +609,7 @@ tui_leave() {
 
 tui_header() {
     local v=missing p=auto x=missing g=missing
-    if [[ -f $VODKA_DIR/vodka.exe ]]; then
+    if [[ -f $VODKA_DIR/vodka-continued.exe || -f $VODKA_DIR/vodka.exe ]]; then
         [[ -r $VODKA_DIR/.version ]] && v=$(<"$VODKA_DIR/.version")
         v=${v:-installed}
     fi

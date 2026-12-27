@@ -2,13 +2,14 @@
 
 Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) on Linux with
 [Proton Wineland](https://github.com/nanomatters/proton-salkim) and
-[VODKA](https://git.gtahub.st/skuza/vodka).
+[VODKA Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued), a maintained
+fork of VODKA.
 
 VODKA supplies the console-only libraries the Xbox GDK title imports (`xmem.dll`,
 `d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64 code. Its D3D12
-calls are translated to Vulkan by vkd3d-proton. VODKA is a prebuilt release: the
-launcher downloads a pinned version from GitHub, verifies its SHA-256 and runs
-`vodka.exe` in the Proton prefix. Nothing is compiled.
+calls are translated to Vulkan by vkd3d-proton. VODKA Continued is a prebuilt
+release: the launcher downloads a pinned version from GTA Hub, verifies its
+SHA-256 and runs `vodka-continued.exe` in the Proton prefix. Nothing is compiled.
 
 ## Quick start
 
@@ -22,10 +23,9 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads VODKA 0.9.2 (`vodka-win64.zip`, about 28 MB) into
-`./vodka`, creates
-the Wine prefix and installs `d3dcompiler_47` with winetricks. Later launches
-reuse `prefix/` and `state/`.
+The first launch downloads VODKA Continued 0.9.2 (`vodka-continued-win64.zip`,
+about 28 MB) into `./vodka`, creates the Wine prefix and installs
+`d3dcompiler_47` with winetricks. Later launches reuse `prefix/` and `state/`.
 
 ```
 vodka-runner/
@@ -59,7 +59,7 @@ lists the same actions as command-line options.
 | `--log` | show the newest launch log |
 | `--console PROFILE` | `series-x` (default) or `series-s` |
 | `--debug` | add vkd3d-proton `warn` and `breadcrumbs` diagnostics |
-| `-- ARGS...` | pass arguments to `vodka.exe` |
+| `-- ARGS...` | pass arguments to `vodka-continued.exe` |
 
 A game folder or executable can be given after the options instead of
 `GAME_DIR`: `./run.sh --play /path/to/GTA6.Xbox.v1.0.2.1`.
@@ -75,9 +75,10 @@ ImageMagick is available; without a game icon the entry uses
 
 ## Shader preparation
 
-`--prepare MODE` runs `vodka.exe prepare-shaders <game dir> --prepare-mode MODE`.
-It writes `state/cache/shaders` using the same prefix and cache as gameplay,
-so the first launch does not translate shaders while it plays:
+`--prepare MODE` runs
+`vodka-continued.exe prepare-shaders <game dir> --prepare-mode MODE`. It writes
+`state/cache/shaders` using the same prefix and cache as gameplay, so the first
+launch does not translate shaders while it plays:
 
 - `full` — request a host pipeline for every translated shader
 - `balanced` — also warm compute and shaders from previously drawn pipelines
@@ -89,9 +90,9 @@ the cache survives updating the launcher and `prefix/`.
 
 ## Mods
 
-Native mods (`.dll`, `.asi`) go in `vodka/mods/` beside `vodka.exe`; VODKA's
-launcher stores their enabled/disabled state in that folder. `--update` and
-automatic release updates replace the pinned VODKA files but carry over
+Native mods (`.dll`, `.asi`) go in `vodka/mods/` beside `vodka-continued.exe`;
+VODKA's launcher stores their enabled/disabled state in that folder. `--update`
+and automatic release updates replace the pinned VODKA files but carry over
 `vodka/mods/` and other user-added files in `vodka/` (such as VISE plugins,
 scripts and settings). Delete `vodka/` to return to a clean release without
 local mods.
@@ -103,7 +104,7 @@ environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VODKA_VERSION` | `0.9.2` | pinned VODKA release tag to download |
+| `VODKA_VERSION` | `0.9.2` | pinned VODKA Continued release version to download |
 | `VODKA_DIR` | `./vodka` | downloaded release folder |
 | `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
 | `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |
@@ -151,8 +152,8 @@ d3dcompiler_47`. Every launch uses Proton's own `proton run` entry point, which
 runs `setup_prefix()` with the current environment, so a Proton upgrade
 refreshes the Wine links and environment-dependent prefix files (for example
 `PROTON_NVIDIA_NVCUDA`) are updated immediately. `PROTON_NATIVE_STEAM=1`
-bypasses Proton's `steam.exe` helper so `vodka.exe` keeps this terminal's
-stdio and exit status. Wine's builtin compiler cannot compile the host
+bypasses Proton's `steam.exe` helper so `vodka-continued.exe` keeps this
+terminal's stdio and exit status. Wine's builtin compiler cannot compile the host
 shaders, so the launcher requests the native DLL (`d3dcompiler_47=n`) and runs
 with native `d3d12`, `d3d12core` and `dxgi`. To start over:
 
@@ -162,8 +163,8 @@ rm -rf prefix state/cache      # keeps saves in state/data
 
 ## Logging
 
-The title runs with `proton run` and `PROTON_NATIVE_STEAM=1`, so Proton,
-Wine and `vodka.exe` share this terminal's stdio. Output is tee'd to
+The title runs with `proton run` and `PROTON_NATIVE_STEAM=1`, so Proton, Wine
+and `vodka-continued.exe` share this terminal's stdio. Output is tee'd to
 `logs/<date>.log`, and
 `logs/latest.log` is a relative symlink to the newest launch:
 `tail -F logs/latest.log` follows it across runs. The log omits ANSI escape
@@ -178,8 +179,8 @@ exit status is the title's.
 ## Troubleshooting
 
 - **Checksum or download error** — no files were installed. Check network
-  access to `git.gtahub.st/skuza/vodka/releases`, or set `VODKA_DIR` to an
-  existing extracted release and clear `--update`.
+  access to `git.gtahub.st/ClemEsBot1/vodka-continued/releases`, or set
+  `VODKA_DIR` to an existing extracted release and clear `--update`.
 - **`d3dcompiler_47` warning** — run
   `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`, or delete
   `prefix/` and let the launcher recreate it.
