@@ -123,12 +123,15 @@ PROTON_DIR="$HOME/.steam/root/compatibilitytools.d/proton-wineland-11.0-20261211
 ```
 
 Optional Tequila runtime folders accept absolute Linux paths and are translated
-to Windows paths before launch: `LARP_FSR_PATH`, `LARP_DLSS_PATH`,
+to Windows paths before launch: `LARP_DLSS_PATH`, `LARP_FSR_PATH`,
 `LARP_DLSS_INT8_DIR`, `LARP_STREAMLINE_DIR`, `LARP_XESS_PATH`, `LARP_SDL_PATH`,
 `LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`.
-`LARP_FSR_PATH` and `LARP_XESS_PATH` default to
+`LARP_DLSS_PATH` defaults to
+`$HOME/.local/share/proton/components/dlss/310.9.16`,
+`LARP_FSR_PATH` and `LARP_XESS_PATH` to
 `C:\windows\system32\umu\OptiScaler`, and `LARP_STREAMLINE_DIR` to
-`C:\windows\system32\umu\OptiScaler\streamline`. `LARP_OWNED` defaults to
+`C:\windows\system32\umu\OptiScaler\streamline`.
+`LARP_OWNED` defaults to
 `9PN4LLBR8RCH,9PLVSSH8849X` (store add-ons the user owns). Other `LARP_*` and
 `TEQUILA_*` tuning variables are passed through unchanged.
 

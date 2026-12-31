@@ -337,6 +337,7 @@ setup_env() {
 
     # Optional runtime folders and files: accept Linux paths, hand Tequila
     # Windows paths. Values already in Windows form pass through.
+    export LARP_DLSS_PATH="${LARP_DLSS_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/proton/components/dlss/310.9.16}"
     export LARP_FSR_PATH="${LARP_FSR_PATH:-C:\windows\system32\umu\OptiScaler}"
     export LARP_STREAMLINE_DIR="${LARP_STREAMLINE_DIR:-C:\windows\system32\umu\OptiScaler\streamline}"
     export LARP_XESS_PATH="${LARP_XESS_PATH:-C:\windows\system32\umu\OptiScaler}"
