@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# vodka-runner: run GTA VI (Xbox Series X|S retail) on Linux.
+# tequila-runner: run GTA VI (Xbox Series X|S retail) on Linux.
 #
-# Downloads a pinned VODKA Continued release (prebuilt vodka-continued.exe) and
-# runs it under Proton with a Wine prefix in ./prefix. VODKA supplies the Xbox
+# Downloads a pinned Tequila release (prebuilt tequila.exe) and
+# runs it under Proton with a Wine prefix in ./prefix. Tequila supplies the Xbox
 # GDK libraries the retail exe imports; vkd3d-proton translates D3D12 to Vulkan.
 #
 #   ./run.sh              interactive menu
@@ -22,10 +22,10 @@ elif [[ -z $SCRIPT_DIR ]]; then
 fi
 SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
-VODKA_VERSION="${VODKA_VERSION:-1.1.5}"
-VODKA_REPO="${VODKA_REPO:-ClemEsBot1/vodka-continued}"
-VODKA_ARCHIVE='vodka-continued-win64.zip'
-VODKA_DIR="${VODKA_DIR:-$SCRIPT_DIR/vodka}"
+TEQUILA_VERSION="${TEQUILA_VERSION:-1.1.0}"
+TEQUILA_REPO="${TEQUILA_REPO:-recompdev/tequila}"
+TEQUILA_ARCHIVE='tequila-win64.zip'
+TEQUILA_DIR="${TEQUILA_DIR:-$SCRIPT_DIR/tequila}"
 
 PROTON_DIR="${PROTON_DIR:-}"
 STEAM_DIR="${STEAM_DIR:-$HOME/.steam/root}"
@@ -55,18 +55,18 @@ LOG_FILE=
 EXTRA_ARGS=()
 
 log() {
-    local tag='[vodka]'
-    if [[ -t 1 ]]; then tag=$'\033[1;34m[vodka]\033[0m'; fi
+    local tag='[tequila]'
+    if [[ -t 1 ]]; then tag=$'\033[1;34m[tequila]\033[0m'; fi
     printf '%s %s\n' "$tag" "$*"
 }
 warn() {
-    local tag='[vodka] warning:'
-    if [[ -t 2 ]]; then tag=$'\033[1;33m[vodka] warning:\033[0m'; fi
+    local tag='[tequila] warning:'
+    if [[ -t 2 ]]; then tag=$'\033[1;33m[tequila] warning:\033[0m'; fi
     printf '%s %s\n' "$tag" "$*" >&2
 }
 die() {
-    local tag='[vodka] error:'
-    if [[ -t 2 ]]; then tag=$'\033[1;31m[vodka] error:\033[0m'; fi
+    local tag='[tequila] error:'
+    if [[ -t 2 ]]; then tag=$'\033[1;31m[tequila] error:\033[0m'; fi
     printf '%s %s\n' "$tag" "$*" >&2
     exit 1
 }
@@ -92,7 +92,7 @@ trap 'die "failed at line $LINENO (command: $BASH_COMMAND)"' ERR
 
 usage() {
     cat <<'EOF'
-Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- VODKA_ARGS...]
+Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- TEQUILA_ARGS...]
 
   (no options)           interactive menu in a terminal
   --play                 launch the title (default outside the menu)
@@ -100,16 +100,16 @@ Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- VODKA_ARGS...]
   --dry-run              print the command without starting anything
   --prepare MODE         precompile shaders: full, balanced or fast
   --translate            translate shaders only (no pipelines)
-  --config               print VODKA's data and cache paths
+  --config               print Tequila's data and cache paths
   --winecfg              open the prefix's Wine settings
-  --update               download the pinned VODKA release again
+  --update               download the pinned Tequila release again
   --shortcut             install a desktop entry and the game icon
   --log                  show the newest launch log
   --console PROFILE      series-x (default) or series-s
   --debug                VKD3D diagnostics (warn + breadcrumbs)
-  -- ARGS...             pass ARGS to vodka-continued.exe
+  -- ARGS...             pass ARGS to tequila.exe
 
-Environment: VODKA_VERSION, VODKA_DIR, PROTON_DIR, STEAM_DIR, GAME_NAME,
+Environment: TEQUILA_VERSION, TEQUILA_DIR, PROTON_DIR, STEAM_DIR, GAME_NAME,
 GAME_DIR, GAME_EXE, CONSOLE, PREFIX_DIR, STATE_DIR, LOG_DIR, VKD3D_CONFIG.
 See README.md for details.
 EOF
@@ -188,7 +188,7 @@ parse_args() {
 
 normalize_paths() {
     local key
-    for key in VODKA_DIR PREFIX_DIR STATE_DIR LOG_DIR GAME_DIR STEAM_DIR; do
+    for key in TEQUILA_DIR PREFIX_DIR STATE_DIR LOG_DIR GAME_DIR STEAM_DIR; do
         local -n path=$key
         path=${ abs_path "$path"; }
     done
@@ -212,11 +212,11 @@ native_compiler() {
     (( size > 1000000 ))
 }
 
-vodka_installed() {
+tequila_installed() {
     local version=
-    [[ -f $VODKA_DIR/vodka-continued.exe && -d $VODKA_DIR/shader-replace ]] || return 1
-    [[ -f $VODKA_DIR/.version ]] && version=$(<"$VODKA_DIR/.version")
-    [[ $version == "$VODKA_VERSION" ]]
+    [[ -f $TEQUILA_DIR/tequila.exe && -d $TEQUILA_DIR/shader-replace ]] || return 1
+    [[ -f $TEQUILA_DIR/.version ]] && version=$(<"$TEQUILA_DIR/.version")
+    [[ $version == "$TEQUILA_VERSION" ]]
 }
 
 preserve_user_files() {
@@ -225,7 +225,7 @@ preserve_user_files() {
         [[ -e $entry || -L $entry ]] || continue
         name=${entry##*/}
         case $name in
-            .version|vodka.exe|vodka-launcher.exe|larp.exe|vodka-continued.exe|vodka-continued-launcher.exe|LICENSE|README.md|CHANGELOG.md|linux|licenses|native|scripts|shader-replace)
+            .version|tequila.exe|tequila-launcher.exe|LICENSE|ATTRIBUTION.md|README.md|CHANGELOG.md|licenses|native|scripts|shader-replace)
                 continue ;;
         esac
         dest=$new/$name
@@ -244,19 +244,19 @@ preserve_user_files() {
     done
 }
 
-download_vodka() {
-    local base tmp expected actual old line hash name
-    base="https://git.gtahub.st/$VODKA_REPO/releases/download/vodka-continued-$VODKA_VERSION"
+download_tequila() {
+    local base tmp expected actual old line name
+    base="https://github.com/$TEQUILA_REPO/releases/download/v$TEQUILA_VERSION"
     for tool in curl unzip sha256sum; do
-        command -v "$tool" >/dev/null || die "$tool is required to download VODKA"
+        command -v "$tool" >/dev/null || die "$tool is required to download Tequila"
     done
 
-    tmp=${ mktemp -d -- "$SCRIPT_DIR/.vodka-download.XXXXXX"; }
+    tmp=${ mktemp -d -- "$SCRIPT_DIR/.tequila-download.XXXXXX"; }
     CLEANUP=$tmp
-    log "downloading VODKA $VODKA_VERSION"
+    log "downloading Tequila $TEQUILA_VERSION"
     curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 \
-        -o "$tmp/$VODKA_ARCHIVE" "$base/$VODKA_ARCHIVE" ||
-        die "could not download $base/$VODKA_ARCHIVE"
+        -o "$tmp/$TEQUILA_ARCHIVE" "$base/$TEQUILA_ARCHIVE" ||
+        die "could not download $base/$TEQUILA_ARCHIVE"
     curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 \
         -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt" ||
         die "could not download $base/SHA256SUMS.txt"
@@ -264,45 +264,45 @@ download_vodka() {
     while IFS= read -r line || [[ -n $line ]]; do
         line=${line%$'\r'}
         read -r hash name <<< "$line"
-        if [[ $name == "$VODKA_ARCHIVE" ]]; then
+        if [[ $name == "$TEQUILA_ARCHIVE" ]]; then
             expected=$hash
             break
         fi
     done < "$tmp/SHA256SUMS.txt"
-    [[ -n $expected ]] || die "SHA256SUMS.txt has no entry for $VODKA_ARCHIVE"
-    actual=${ sha256sum "$tmp/$VODKA_ARCHIVE"; }
+    [[ -n $expected ]] || die "SHA256SUMS.txt has no entry for $TEQUILA_ARCHIVE"
+    actual=${ sha256sum "$tmp/$TEQUILA_ARCHIVE"; }
     actual=${actual%% *}
-    [[ $actual == "$expected" ]] || die "checksum mismatch for $VODKA_ARCHIVE"
+    [[ $actual == "$expected" ]] || die "checksum mismatch for $TEQUILA_ARCHIVE"
 
-    unzip -q "$tmp/$VODKA_ARCHIVE" -d "$tmp/vodka" ||
-        die "could not extract $VODKA_ARCHIVE"
-    [[ -f $tmp/vodka/vodka-continued.exe && -d $tmp/vodka/shader-replace ]] ||
-        die "the archive does not contain a complete VODKA folder"
+    unzip -q "$tmp/$TEQUILA_ARCHIVE" -d "$tmp/tequila" ||
+        die "could not extract $TEQUILA_ARCHIVE"
+    [[ -f $tmp/tequila/tequila.exe && -d $tmp/tequila/shader-replace ]] ||
+        die "the archive does not contain a complete Tequila folder"
 
-    if [[ -e $VODKA_DIR ]]; then
-        if [[ -e $VODKA_DIR/mods || -L $VODKA_DIR/mods ]]; then
+    if [[ -e $TEQUILA_DIR ]]; then
+        if [[ -e $TEQUILA_DIR/mods || -L $TEQUILA_DIR/mods ]]; then
             log "preserving mods from the previous install"
         fi
-        preserve_user_files "$VODKA_DIR" "$tmp/vodka"
-        old="$VODKA_DIR.old.$$"
-        mv -- "$VODKA_DIR" "$old"
+        preserve_user_files "$TEQUILA_DIR" "$tmp/tequila"
+        old="$TEQUILA_DIR.old.$$"
+        mv -- "$TEQUILA_DIR" "$old"
     fi
-    mv -- "$tmp/vodka" "$VODKA_DIR"
-    printf '%s\n' "$VODKA_VERSION" > "$VODKA_DIR/.version"
+    mv -- "$tmp/tequila" "$TEQUILA_DIR"
+    printf '%s\n' "$TEQUILA_VERSION" > "$TEQUILA_DIR/.version"
     [[ -z ${old:-} ]] || rm -rf -- "$old"
     rm -rf -- "$tmp"
     CLEANUP=
-    log "VODKA $VODKA_VERSION installed in $VODKA_DIR"
+    log "Tequila $TEQUILA_VERSION installed in $TEQUILA_DIR"
 }
 
-ensure_vodka() {
-    if vodka_installed; then
+ensure_tequila() {
+    if tequila_installed; then
         return
     fi
-    if [[ -f $VODKA_DIR/vodka-continued.exe || -f $VODKA_DIR/vodka.exe ]]; then
-        warn "installed VODKA is not $VODKA_VERSION; updating"
+    if [[ -f $TEQUILA_DIR/tequila.exe ]]; then
+        warn "installed Tequila is not $TEQUILA_VERSION; updating"
     fi
-    download_vodka
+    download_tequila
 }
 
 prepare_dirs() {
@@ -315,14 +315,14 @@ setup_env() {
     export STEAM_COMPAT_TOOL_PATHS="$PROTON_DIR"
     export STEAM_COMPAT_APP_ID=0 SteamAppId=0 SteamGameId=0
     export PROTON_LOG_DIR="$LOG_DIR"
-    # Native Steam mode bypasses the steam.exe helper so VODKA keeps this
+    # Native Steam mode bypasses the steam.exe helper so Tequila keeps this
     # terminal's stdio and exit code.
     export PROTON_NATIVE_STEAM=1
 
     LARP_GAME_DIR=${ winpath "$GAME_DIR"; }
     LARP_DATA_DIR=${ winpath "$STATE_DIR/data"; }
     LARP_CACHE_DIR=${ winpath "$STATE_DIR/cache"; }
-    LARP_SHADER_REPLACE=${ winpath "$VODKA_DIR/shader-replace"; }
+    LARP_SHADER_REPLACE=${ winpath "$TEQUILA_DIR/shader-replace"; }
     export LARP_GAME_DIR LARP_DATA_DIR LARP_CACHE_DIR LARP_SHADER_REPLACE
     export LARP_OWNED="${LARP_OWNED:-9PN4LLBR8RCH,9PLVSSH8849X}"
     export VKD3D_CONFIG="${VKD3D_CONFIG:-pipeline_library_app_cache}"
@@ -335,7 +335,7 @@ setup_env() {
         VKD3D_CONFIG+=",breadcrumbs"
     fi
 
-    # Optional runtime folders and files: accept Linux paths, hand VODKA
+    # Optional runtime folders and files: accept Linux paths, hand Tequila
     # Windows paths. Values already in Windows form pass through.
     export LARP_FSR_PATH="${LARP_FSR_PATH:-C:\windows\system32\umu\OptiScaler}"
     export LARP_STREAMLINE_DIR="${LARP_STREAMLINE_DIR:-C:\windows\system32\umu\OptiScaler\streamline}"
@@ -356,25 +356,25 @@ setup_env() {
 
 build_cmd() {
     local run_mode=$MODE
-    local vodka=$VODKA_DIR/vodka-continued.exe
+    local tequila=$TEQUILA_DIR/tequila.exe
     [[ $run_mode == check || $run_mode == dry-run ]] && run_mode=play
 
     case $run_mode in
         play)
-            CMD=("$PROTON_DIR/proton" run "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$tequila" \
                 run "${ winpath "$GAME_DIR/$GAME_EXE"; }" --execute)
             [[ -z $CONSOLE ]] || CMD+=(--console "$CONSOLE")
             CMD+=("${EXTRA_ARGS[@]}") ;;
         prepare)
-            CMD=("$PROTON_DIR/proton" run "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$tequila" \
                 prepare-shaders "${ winpath "$GAME_DIR"; }" --prepare-mode "$PREPARE_MODE")
             CMD+=("${EXTRA_ARGS[@]}") ;;
         translate)
-            CMD=("$PROTON_DIR/proton" run "$vodka" \
+            CMD=("$PROTON_DIR/proton" run "$tequila" \
                 translate "${ winpath "$GAME_DIR"; }")
             CMD+=("${EXTRA_ARGS[@]}") ;;
         config)
-            CMD=("$PROTON_DIR/proton" run "$vodka" config) ;;
+            CMD=("$PROTON_DIR/proton" run "$tequila" config) ;;
         winecfg)
             CMD=("$PROTON_DIR/proton" run winecfg) ;;
     esac
@@ -383,15 +383,15 @@ build_cmd() {
 print_plan() {
     local version=
     [[ -f $PROTON_DIR/version ]] && version=" ($(<"$PROTON_DIR/version"))"
-    log "VODKA      $VODKA_VERSION  ($VODKA_DIR)"
+    log "Tequila    $TEQUILA_VERSION  ($TEQUILA_DIR)"
     log "Proton     $PROTON_DIR$version"
     log "Game       $GAME_DIR/$GAME_EXE"
     log "Prefix     $PREFIX_DIR  (Wine prefix: $PREFIX_DIR/pfx)"
     log "State      $STATE_DIR"
     log "Log        $LOG_FILE"
     [[ $MODE == play || $MODE == dry-run ]] && log "Console    $CONSOLE"
-    local tag='[vodka]'
-    if [[ -t 1 ]]; then tag=$'\033[1;34m[vodka]\033[0m'; fi
+    local tag='[tequila]'
+    if [[ -t 1 ]]; then tag=$'\033[1;34m[tequila]\033[0m'; fi
     printf '%s Command   ' "$tag"
     printf ' %q' "${CMD[@]}"
     printf '\n'
@@ -406,8 +406,8 @@ check_env() {
         warn "Microsoft's d3dcompiler_47.dll is not in the prefix"
         warn "  WINEPREFIX=\"$PREFIX_DIR/pfx\" winetricks -q d3dcompiler_47"
     fi
-    if ! vodka_installed && [[ $MODE != winecfg ]]; then
-        warn "VODKA $VODKA_VERSION is not installed; run ./run.sh --update"
+    if ! tequila_installed && [[ $MODE != winecfg ]]; then
+        warn "Tequila $TEQUILA_VERSION is not installed; run ./run.sh --update"
     fi
     if [[ $MODE == play || $MODE == prepare || $MODE == translate ]]; then
         [[ -f $GAME_DIR/$GAME_EXE ]] || die "title not found: $GAME_DIR/$GAME_EXE"
@@ -431,7 +431,7 @@ wine_links_ok() {
 
 ensure_prefix() {
     # `proton run` refreshes the prefix on every launch. Create it up front on
-    # the first run so winetricks can install the native compiler before VODKA.
+    # the first run so winetricks can install the native compiler before Tequila.
     if [[ ! -d $PREFIX_DIR/pfx ]]; then
         log "creating the Wine prefix (one time)"
         "$PROTON_DIR/proton" run wineboot -u ||
@@ -455,7 +455,7 @@ run_action() {
     find_proton
     prepare_dirs
     case $MODE in
-        play|prepare|translate|config) ensure_vodka ;;
+        play|prepare|translate|config) ensure_tequila ;;
     esac
 
     local stamp
@@ -485,7 +485,7 @@ run_action() {
         play)      log "launching (Ctrl-C to stop) -- log: $LOG_FILE" ;;
         prepare)   log "preparing shaders ($PREPARE_MODE) -- log: $LOG_FILE" ;;
         translate) log "translating shaders -- log: $LOG_FILE" ;;
-        config)    log "VODKA config -- log: $LOG_FILE" ;;
+        config)    log "Tequila config -- log: $LOG_FILE" ;;
         winecfg)   log "winecfg -- log: $LOG_FILE" ;;
     esac
 
@@ -537,9 +537,9 @@ show_log() {
 install_shortcut() {
     local apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
     local icons=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor
-    local entry=$apps/vodka-runner.desktop
+    local entry=$apps/tequila-runner.desktop
     local icon=$GAME_DIR/xbs_logo_480.png
-    local icon_name=vodka-runner
+    local icon_name=tequila-runner
     local size
 
     if [[ ! -f $icon ]]; then
@@ -550,12 +550,12 @@ install_shortcut() {
     mkdir -p -- "$apps"
     if [[ -n $icon ]]; then
         mkdir -p -- "$icons/480x480/apps"
-        cp -- "$icon" "$icons/480x480/apps/vodka-runner.png"
+        cp -- "$icon" "$icons/480x480/apps/tequila-runner.png"
         if command -v magick >/dev/null 2>&1; then
             for size in 256 128 64; do
                 mkdir -p -- "$icons/${size}x${size}/apps"
                 magick "$icon" -resize "${size}x${size}" \
-                    "$icons/${size}x${size}/apps/vodka-runner.png"
+                    "$icons/${size}x${size}/apps/tequila-runner.png"
             done
         fi
     else
@@ -569,7 +569,7 @@ Type=Application
 Version=1.0
 Name=Grand Theft Auto VI
 GenericName=GTA VI
-Comment=Run with VODKA and Proton
+Comment=Run with Tequila and Proton
 Exec="$SCRIPT_DIR/run.sh" --play
 Path=$SCRIPT_DIR
 Icon=$icon_name
@@ -609,14 +609,14 @@ tui_leave() {
 
 tui_header() {
     local v=missing p=auto x=missing g=missing
-    if [[ -f $VODKA_DIR/vodka-continued.exe || -f $VODKA_DIR/vodka.exe ]]; then
-        [[ -r $VODKA_DIR/.version ]] && v=$(<"$VODKA_DIR/.version")
+    if [[ -f $TEQUILA_DIR/tequila.exe ]]; then
+        [[ -r $TEQUILA_DIR/.version ]] && v=$(<"$TEQUILA_DIR/.version")
         v=${v:-installed}
     fi
     [[ -n $PROTON_DIR ]] && p=${PROTON_DIR##*/}
     [[ -d $PREFIX_DIR/pfx ]] && x=ready
     [[ -f $GAME_DIR/$GAME_EXE ]] && g=found
-    printf '  vodka-runner   VODKA %s (%s)   Proton %s\n' "$VODKA_VERSION" "$v" "$p"
+    printf '  tequila-runner   Tequila %s (%s)   Proton %s\n' "$TEQUILA_VERSION" "$v" "$p"
     printf '  game %s   prefix %s\n\n' "$g" "$x"
 }
 
@@ -694,7 +694,7 @@ tui_prepare() {
     tui_run
 }
 
-tui_update() { tui_task 0 download_vodka; }
+tui_update() { tui_task 0 download_tequila; }
 
 tui_shortcut() { tui_task 0 install_shortcut; }
 
@@ -705,7 +705,7 @@ tui() {
     while :; do
         tui_menu "GTA VI on Linux" \
             "Play" "Prepare shaders" "Translate shaders" "Check setup" \
-            "Show command" "Wine settings" "Latest log" "Update VODKA" \
+            "Show command" "Wine settings" "Latest log" "Update Tequila" \
             "Create shortcut" "Quit" ||
             break
         case $TUI_SEL in
@@ -737,7 +737,7 @@ main() {
     normalize_paths
 
     case $MODE in
-        update) download_vodka ;;
+        update) download_tequila ;;
         shortcut) install_shortcut ;;
         log)    show_log ;;
         *)      run_action ;;

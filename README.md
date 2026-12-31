@@ -1,15 +1,15 @@
-# vodka-runner
+# tequila-runner
 
 Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) on Linux with
 [Proton Wineland](https://github.com/nanomatters/proton-salkim) and
-[VODKA Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued), a maintained
-fork of VODKA.
+[Tequila](https://github.com/recompdev/tequila), a Windows D3D12 compatibility
+runtime with its own desktop launcher.
 
-VODKA supplies the console-only libraries the Xbox GDK title imports (`xmem.dll`,
-`d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64 code. Its D3D12
-calls are translated to Vulkan by vkd3d-proton. VODKA Continued is a prebuilt
-release: the launcher downloads a pinned version from GTA Hub, verifies its
-SHA-256 and runs `vodka-continued.exe` in the Proton prefix. Nothing is compiled.
+Tequila supplies the console-only libraries the Xbox GDK title imports
+(`xmem.dll`, `d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64
+code. Its D3D12 calls are translated to Vulkan by vkd3d-proton. Tequila is a
+prebuilt release: the launcher downloads a pinned version from GitHub, verifies
+its SHA-256 and runs `tequila.exe` in the Proton prefix. Nothing is compiled.
 
 ## Quick start
 
@@ -23,14 +23,14 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads VODKA Continued 1.1.5 (`vodka-continued-win64.zip`,
-about 38 MB) into `./vodka`, creates the Wine prefix and installs
-`d3dcompiler_47` with winetricks. Later launches reuse `prefix/` and `state/`.
+The first launch downloads Tequila 1.1.0 (`tequila-win64.zip`, about 88 MB)
+into `./tequila`, creates the Wine prefix and installs `d3dcompiler_47` with
+winetricks. Later launches reuse `prefix/` and `state/`.
 
 ```
-vodka-runner/
+tequila-runner/
 ├── run.sh        # launcher (settings at the top)
-├── vodka/        # pinned VODKA release (downloaded)
+├── tequila/      # pinned Tequila release (downloaded)
 ├── prefix/       # Proton compatdata; the Wine prefix is prefix/pfx
 ├── state/        # saves (data/), shader and pipeline caches (cache/)
 └── logs/         # one log per launch
@@ -40,7 +40,7 @@ vodka-runner/
 
 `./run.sh` with no arguments in a terminal opens a small menu: Play, Prepare
 shaders (full/balanced/fast), Translate shaders, Check setup, Show command,
-Wine settings, Latest log, Update VODKA, Create shortcut. `./run.sh --help`
+Wine settings, Latest log, Update Tequila, Create shortcut. `./run.sh --help`
 lists the same actions as command-line options.
 
 ## Command line
@@ -52,14 +52,14 @@ lists the same actions as command-line options.
 | `--dry-run` | print the exact command without starting anything |
 | `--prepare MODE` | precompile shaders: `full`, `balanced` or `fast` |
 | `--translate` | translate shaders only (no pipelines) |
-| `--config` | print VODKA's data and cache paths |
+| `--config` | print Tequila's data and cache paths |
 | `--winecfg` | open the prefix's Wine settings |
-| `--update` | download the pinned VODKA release again (preserves mods) |
+| `--update` | download the pinned Tequila release again (preserves mods) |
 | `--shortcut` | install a desktop entry and the game icon |
 | `--log` | show the newest launch log |
 | `--console PROFILE` | `series-x` (default) or `series-s` |
 | `--debug` | add vkd3d-proton `warn` and `breadcrumbs` diagnostics |
-| `-- ARGS...` | pass arguments to `vodka-continued.exe` |
+| `-- ARGS...` | pass arguments to `tequila.exe` |
 
 A game folder or executable can be given after the options instead of
 `GAME_DIR`: `./run.sh --play /path/to/GTA6.Xbox.v1.0.2.1`.
@@ -67,16 +67,16 @@ A game folder or executable can be given after the options instead of
 ## Desktop shortcut
 
 `--shortcut` (or **Create shortcut** in the menu) installs a
-`vodka-runner.desktop` entry that runs `run.sh --play` in
+`tequila-runner.desktop` entry that runs `run.sh --play` in
 `$XDG_DATA_HOME/applications`. The game's `xbs_logo_480.png` becomes the
-`vodka-runner` icon in the hicolor theme, resized to 256, 128 and 64 px when
+`tequila-runner` icon in the hicolor theme, resized to 256, 128 and 64 px when
 ImageMagick is available; without a game icon the entry uses
 `applications-games`.
 
 ## Shader preparation
 
 `--prepare MODE` runs
-`vodka-continued.exe prepare-shaders <game dir> --prepare-mode MODE`. It writes
+`tequila.exe prepare-shaders <game dir> --prepare-mode MODE`. It writes
 `state/cache/shaders` using the same prefix and cache as gameplay, so the first
 launch does not translate shaders while it plays:
 
@@ -90,12 +90,12 @@ the cache survives updating the launcher and `prefix/`.
 
 ## Mods
 
-Native mods (`.dll`, `.asi`) go in `vodka/mods/` beside `vodka-continued.exe`;
-VODKA's launcher stores their enabled/disabled state in that folder. `--update`
-and automatic release updates replace the pinned VODKA files but carry over
-`vodka/mods/` and other user-added files in `vodka/` (such as VISE plugins,
-scripts and settings). Delete `vodka/` to return to a clean release without
-local mods.
+Native mods (`.dll`, `.asi`) go in `tequila/mods/` beside `tequila.exe`.
+Tequila's mod manager stores disabled mods in `tequila/mods/disabled/`.
+`--update` and automatic release updates replace the pinned Tequila files but
+carry over `tequila/mods/` and other user-added files in `tequila/` (such as
+`bindings.ini`, VISE plugins, scripts and settings). Delete `tequila/` to
+return to a clean release without local mods.
 
 ## Settings
 
@@ -104,8 +104,8 @@ environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VODKA_VERSION` | `1.1.5` | pinned VODKA Continued release version to download |
-| `VODKA_DIR` | `./vodka` | downloaded release folder |
+| `TEQUILA_VERSION` | `1.1.0` | pinned Tequila release version to download |
+| `TEQUILA_DIR` | `./tequila` | downloaded release folder |
 | `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
 | `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |
 | `GAME_NAME` | `GTA6.Xbox.v1.0.2.1` | dump folder name |
@@ -122,15 +122,15 @@ To select a Proton build explicitly:
 PROTON_DIR="$HOME/.steam/root/compatibilitytools.d/proton-wineland-11.0-20261211-x86_64_v3" ./run.sh --play
 ```
 
-Optional VODKA runtime folders accept absolute Linux paths and are translated
+Optional Tequila runtime folders accept absolute Linux paths and are translated
 to Windows paths before launch: `LARP_FSR_PATH`, `LARP_DLSS_PATH`,
 `LARP_DLSS_INT8_DIR`, `LARP_STREAMLINE_DIR`, `LARP_XESS_PATH`, `LARP_SDL_PATH`,
 `LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`.
 `LARP_FSR_PATH` and `LARP_XESS_PATH` default to
 `C:\windows\system32\umu\OptiScaler`, and `LARP_STREAMLINE_DIR` to
 `C:\windows\system32\umu\OptiScaler\streamline`. `LARP_OWNED` defaults to
-`9PN4LLBR8RCH,9PLVSSH8849X` (store add-ons the user owns). Other `LARP_*`
-tuning variables are passed through unchanged.
+`9PN4LLBR8RCH,9PLVSSH8849X` (store add-ons the user owns). Other `LARP_*` and
+`TEQUILA_*` tuning variables are passed through unchanged.
 
 ## Prefix, state and the game folder
 
@@ -140,8 +140,8 @@ stays beside `run.sh`:
 | Path | Contents |
 | --- | --- |
 | `prefix/` | Proton compatdata; **the Wine prefix is `prefix/pfx`** |
-| `state/cache/shaders/` | VODKA's translated shader cache |
-| `state/cache/pipelines/` | VODKA and vkd3d-proton pipeline cache |
+| `state/cache/shaders/` | Tequila's translated shader cache |
+| `state/cache/pipelines/` | Tequila and vkd3d-proton pipeline cache |
 | `state/data/` | the title's saves and settings (keep) |
 | `logs/` | one log per launch |
 
@@ -152,10 +152,10 @@ d3dcompiler_47`. Every launch uses Proton's own `proton run` entry point, which
 runs `setup_prefix()` with the current environment, so a Proton upgrade
 refreshes the Wine links and environment-dependent prefix files (for example
 `PROTON_NVIDIA_NVCUDA`) are updated immediately. `PROTON_NATIVE_STEAM=1`
-bypasses Proton's `steam.exe` helper so `vodka-continued.exe` keeps this
-terminal's stdio and exit status. Wine's builtin compiler cannot compile the host
-shaders, so the launcher requests the native DLL (`d3dcompiler_47=n`) and runs
-with native `d3d12`, `d3d12core` and `dxgi`. To start over:
+bypasses Proton's `steam.exe` helper so `tequila.exe` keeps this terminal's
+stdio and exit status. Wine's builtin compiler cannot compile the host shaders,
+so the launcher requests the native DLL (`d3dcompiler_47=n`) and runs with
+native `d3d12`, `d3d12core` and `dxgi`. To start over:
 
 ```bash
 rm -rf prefix state/cache      # keeps saves in state/data
@@ -164,7 +164,7 @@ rm -rf prefix state/cache      # keeps saves in state/data
 ## Logging
 
 The title runs with `proton run` and `PROTON_NATIVE_STEAM=1`, so Proton, Wine
-and `vodka-continued.exe` share this terminal's stdio. Output is tee'd to
+and `tequila.exe` share this terminal's stdio. Output is tee'd to
 `logs/<date>.log`, and
 `logs/latest.log` is a relative symlink to the newest launch:
 `tail -F logs/latest.log` follows it across runs. The log omits ANSI escape
@@ -179,8 +179,8 @@ exit status is the title's.
 ## Troubleshooting
 
 - **Checksum or download error** — no files were installed. Check network
-  access to `git.gtahub.st/ClemEsBot1/vodka-continued/releases`, or set
-  `VODKA_DIR` to an existing extracted release and clear `--update`.
+  access to `github.com/recompdev/tequila/releases`, or set
+  `TEQUILA_DIR` to an existing extracted release and clear `--update`.
 - **`d3dcompiler_47` warning** — run
   `WINEPREFIX="$PWD/prefix/pfx" winetricks -q d3dcompiler_47`, or delete
   `prefix/` and let the launcher recreate it.
@@ -189,9 +189,9 @@ exit status is the title's.
   `prefix/` to start over.
 - **`title not found`** — set `GAME_DIR` to the folder containing
   `game_scarlett_master.exe`, or pass the path to `./run.sh`.
-- **`The portable build requires ... AVX2`** — VODKA's release needs an
+- **`The portable build requires ... AVX2`** — Tequila's release needs an
   x86-64-v3 CPU.
 - **Black window or wrong frames** — try `--console series-x` (default) and
-  update `VODKA_VERSION`; review `logs/<date>.log` for skip and failure lines.
+  update `TEQUILA_VERSION`; review `logs/<date>.log` for skip and failure lines.
 - **First launch is slow** — shader translation and pipeline building; run
   `./run.sh --prepare balanced` ahead of time to move that work offline.
