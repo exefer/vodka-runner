@@ -23,7 +23,7 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads Tequila 2.0.0 (`tequila-win64.zip`, about 96 MB)
+The first launch downloads Tequila 2.0.1 (`tequila-win64.zip`, about 97 MB)
 into `./tequila`, creates the Wine prefix and installs `d3dcompiler_47` with
 winetricks. The first start also prepares the Native game once (see
 [Shader preparation](#shader-preparation)); keep about 7.5 GB free on the
@@ -85,9 +85,10 @@ pipelines for your GPU into `state/cache/pipelines/pc/` (a few minutes up to
 half an hour). You can stop at any time; what is made is kept and the next
 start goes on from there. Later starts have nothing to prepare.
 
-Updating to Tequila 2.0.0 reconverts `render.pack` once because the shader
-recipe changed, and an existing Fast-Stream Cache rebuilds from the start for
-the new LZ4 layout. Existing saves, settings, bindings and mods are kept.
+Updating from Tequila 1.1.0 or older to 2.0.x reconverts `render.pack` once
+because the shader recipe changed, and an existing Fast-Stream Cache rebuilds
+from the start for the new LZ4 layout. Updating from 2.0.0 to 2.0.1 keeps both
+intact. Existing saves, settings, bindings and mods are kept.
 
 `--prepare` runs `tequila.exe prepare-shaders <game dir>` with the same prefix,
 game files and cache as play, without starting the game. Extra arguments after
@@ -116,7 +117,7 @@ cache to another folder.
 Native mods (`.dll`, `.asi`) go in `tequila/mods/` beside `tequila.exe`;
 Tequila also loads Native-shipped mods from `tequila/native/mods/`.
 Tequila's mod manager stores disabled mods in `tequila/mods/disabled/`, and
-the 2.0.0 release includes the Mod Tool in `tequila/tools/`.
+the 2.0 line includes the Mod Tool in `tequila/tools/`.
 `--update` and automatic release updates replace the release files, docs,
 licenses, runtime files in `tequila/native/`, `scripts/`, `tools/` and
 `benchmark/` from the new archive, but carry over `tequila/mods/`,
@@ -132,7 +133,7 @@ environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TEQUILA_VERSION` | `2.0.0` | pinned Tequila release version to download |
+| `TEQUILA_VERSION` | `2.0.1` | pinned Tequila release version to download |
 | `TEQUILA_DIR` | `./tequila` | downloaded release folder |
 | `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
 | `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |

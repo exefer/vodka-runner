@@ -24,7 +24,7 @@ elif [[ -z $SCRIPT_DIR ]]; then
 fi
 SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
-TEQUILA_VERSION="${TEQUILA_VERSION:-2.0.0}"
+TEQUILA_VERSION="${TEQUILA_VERSION:-2.0.1}"
 TEQUILA_REPO="${TEQUILA_REPO:-recompdev/tequila}"
 TEQUILA_ARCHIVE='tequila-win64.zip'
 TEQUILA_DIR="${TEQUILA_DIR:-$SCRIPT_DIR/tequila}"
