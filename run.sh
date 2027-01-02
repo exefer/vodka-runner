@@ -2,12 +2,14 @@
 # tequila-runner: run GTA VI (Xbox Series X|S retail) on Linux.
 #
 # Downloads a pinned Tequila release (prebuilt tequila.exe) and
-# runs it under Proton with a Wine prefix in ./prefix. Tequila supplies the Xbox
-# GDK libraries the retail exe imports; vkd3d-proton translates D3D12 to Vulkan.
+# runs it under Proton with a Wine prefix in ./prefix. Tequila 2.0 is Native
+# only: it builds a PC program from your game files and runs it; vkd3d-proton
+# translates D3D12 to Vulkan.
 #
 #   ./run.sh              interactive menu
 #   ./run.sh --play       launch
 #   ./run.sh --check      validate paths and print the plan
+#   ./run.sh --prebuild-cache fill the Fast-Stream Cache
 #   ./run.sh --help       every option
 #
 # Values below CONFIG can be overridden from the environment.
@@ -22,7 +24,7 @@ elif [[ -z $SCRIPT_DIR ]]; then
 fi
 SCRIPT_DIR=$(cd -- "$SCRIPT_DIR" && pwd)
 
-TEQUILA_VERSION="${TEQUILA_VERSION:-1.1.0}"
+TEQUILA_VERSION="${TEQUILA_VERSION:-2.0.0}"
 TEQUILA_REPO="${TEQUILA_REPO:-recompdev/tequila}"
 TEQUILA_ARCHIVE='tequila-win64.zip'
 TEQUILA_DIR="${TEQUILA_DIR:-$SCRIPT_DIR/tequila}"
@@ -38,13 +40,13 @@ if [[ -z $GAME_DIR ]]; then
 fi
 GAME_EXE="${GAME_EXE:-game_scarlett_master.exe}"
 CONSOLE="${CONSOLE:-series-x}"
+FAST_CACHE="${FAST_CACHE:-off}"
 
 PREFIX_DIR="${PREFIX_DIR:-$SCRIPT_DIR/prefix}"
 STATE_DIR="${STATE_DIR:-$SCRIPT_DIR/state}"
 LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
 
 MODE=play
-PREPARE_MODE=full
 DEBUG=0
 INTERACTIVE=0
 TUI_ACTIVE=0
@@ -98,8 +100,8 @@ Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- TEQUILA_ARGS...]
   --play                 launch the title (default outside the menu)
   --check                validate paths and print the plan
   --dry-run              print the command without starting anything
-  --prepare MODE         precompile shaders: full, balanced or fast
-  --translate            translate shaders only (no pipelines)
+  --prepare              precompile Native shaders and pipelines
+  --prebuild-cache       fill the Fast-Stream Cache without starting the game
   --config               print Tequila's data and cache paths
   --winecfg              open the prefix's Wine settings
   --update               download the pinned Tequila release again
@@ -110,7 +112,8 @@ Usage: ./run.sh [OPTION]... [GAME_DIR_OR_EXE] [-- TEQUILA_ARGS...]
   -- ARGS...             pass ARGS to tequila.exe
 
 Environment: TEQUILA_VERSION, TEQUILA_DIR, PROTON_DIR, STEAM_DIR, GAME_NAME,
-GAME_DIR, GAME_EXE, CONSOLE, PREFIX_DIR, STATE_DIR, LOG_DIR, VKD3D_CONFIG.
+GAME_DIR, GAME_EXE, CONSOLE, FAST_CACHE, PREFIX_DIR, STATE_DIR, LOG_DIR,
+VKD3D_CONFIG.
 See README.md for details.
 EOF
     exit 0
@@ -154,19 +157,14 @@ parse_args() {
             --play)       MODE=play ;;
             --check)      MODE=check ;;
             --dry-run)    MODE=dry-run ;;
-            --translate)  MODE=translate ;;
+            --prepare)    MODE=prepare ;;
+            --prebuild-cache) MODE=prebuild-cache ;;
             --config)     MODE=config ;;
             --winecfg)    MODE=winecfg ;;
             --update)     MODE=update ;;
             --shortcut)   MODE=shortcut ;;
             --log)        MODE=log ;;
             --debug)      DEBUG=1 ;;
-            --prepare)
-                shift
-                [[ ${1:-} =~ ^(full|balanced|fast)$ ]] ||
-                    die "--prepare needs full, balanced or fast"
-                MODE=prepare
-                PREPARE_MODE=$1 ;;
             --console)
                 shift
                 [[ ${1:-} =~ ^series-[xs]$ ]] ||
@@ -212,9 +210,19 @@ native_compiler() {
     (( size > 1000000 ))
 }
 
+tequila_complete() {
+    local dir=$1 need
+    for need in tequila.exe \
+        native/dstorage.dll native/dstoragecore.dll \
+        native/tequila-modhost.dll native/tequila_native.dll \
+        native/tequila-native.exe native/D3D12/D3D12Core.dll; do
+        [[ -f $dir/$need ]] || return 1
+    done
+}
+
 tequila_installed() {
     local version=
-    [[ -f $TEQUILA_DIR/tequila.exe && -d $TEQUILA_DIR/shader-replace ]] || return 1
+    tequila_complete "$TEQUILA_DIR" || return 1
     [[ -f $TEQUILA_DIR/.version ]] && version=$(<"$TEQUILA_DIR/.version")
     [[ $version == "$TEQUILA_VERSION" ]]
 }
@@ -225,7 +233,7 @@ preserve_user_files() {
         [[ -e $entry || -L $entry ]] || continue
         name=${entry##*/}
         case $name in
-            .version|tequila.exe|tequila-launcher.exe|LICENSE|ATTRIBUTION.md|README.md|CHANGELOG.md|licenses|native|scripts|shader-replace)
+            .version|tequila.exe|tequila-launcher.exe|LICENSE|ATTRIBUTION.md|README.md|CHANGELOG.md|licenses|scripts|shader-replace|benchmark|tools)
                 continue ;;
         esac
         dest=$new/$name
@@ -276,12 +284,12 @@ download_tequila() {
 
     unzip -q "$tmp/$TEQUILA_ARCHIVE" -d "$tmp/tequila" ||
         die "could not extract $TEQUILA_ARCHIVE"
-    [[ -f $tmp/tequila/tequila.exe && -d $tmp/tequila/shader-replace ]] ||
+    tequila_complete "$tmp/tequila" ||
         die "the archive does not contain a complete Tequila folder"
 
     if [[ -e $TEQUILA_DIR ]]; then
         if [[ -e $TEQUILA_DIR/mods || -L $TEQUILA_DIR/mods ]]; then
-            log "preserving mods from the previous install"
+            log "preserving mods and local files from the previous install"
         fi
         preserve_user_files "$TEQUILA_DIR" "$tmp/tequila"
         old="$TEQUILA_DIR.old.$$"
@@ -322,10 +330,18 @@ setup_env() {
     LARP_GAME_DIR=${ winpath "$GAME_DIR"; }
     LARP_DATA_DIR=${ winpath "$STATE_DIR/data"; }
     LARP_CACHE_DIR=${ winpath "$STATE_DIR/cache"; }
-    LARP_SHADER_REPLACE=${ winpath "$TEQUILA_DIR/shader-replace"; }
-    export LARP_GAME_DIR LARP_DATA_DIR LARP_CACHE_DIR LARP_SHADER_REPLACE
+    export LARP_GAME_DIR LARP_DATA_DIR LARP_CACHE_DIR
     export LARP_OWNED="${LARP_OWNED:-9PN4LLBR8RCH,9PLVSSH8849X}"
     export VKD3D_CONFIG="${VKD3D_CONFIG:-pipeline_library_app_cache}"
+
+    [[ $FAST_CACHE =~ ^(off|full|[1-9][0-9]*)$ ]] ||
+        die "FAST_CACHE must be off, full or a size in GiB"
+    if [[ $FAST_CACHE == off ]]; then
+        export LARP_PC_GDEFLATE_CACHE=0
+    else
+        export LARP_PC_GDEFLATE_CACHE=1 LARP_PC_GDEFLATE_ENCODE=1
+        export LARP_PC_GDEFLATE_GB=$FAST_CACHE
+    fi
 
     export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d12=n;d3d12core=n;dxgi=n"
     native_compiler && WINEDLLOVERRIDES+=";d3dcompiler_47=n"
@@ -344,7 +360,8 @@ setup_env() {
     local key
     for key in LARP_FSR_PATH LARP_DLSS_PATH LARP_DLSS_INT8_DIR \
         LARP_STREAMLINE_DIR LARP_XESS_PATH LARP_SDL_PATH LARP_MODS_DIR \
-        LARP_MNK_BINDINGS LARP_MFG_UNLOCKER LARP_LOG_FILE; do
+        LARP_MNK_BINDINGS LARP_MFG_UNLOCKER LARP_LOG_FILE \
+        LARP_PC_GDEFLATE_DIR; do
         local -n value=$key
         [[ -n ${value:-} ]] || continue
         case $value in
@@ -368,11 +385,11 @@ build_cmd() {
             CMD+=("${EXTRA_ARGS[@]}") ;;
         prepare)
             CMD=("$PROTON_DIR/proton" run "$tequila" \
-                prepare-shaders "${ winpath "$GAME_DIR"; }" --prepare-mode "$PREPARE_MODE")
+                prepare-shaders "${ winpath "$GAME_DIR"; }")
             CMD+=("${EXTRA_ARGS[@]}") ;;
-        translate)
+        prebuild-cache)
             CMD=("$PROTON_DIR/proton" run "$tequila" \
-                translate "${ winpath "$GAME_DIR"; }")
+                prebuild-fast-stream "${ winpath "$GAME_DIR"; }")
             CMD+=("${EXTRA_ARGS[@]}") ;;
         config)
             CMD=("$PROTON_DIR/proton" run "$tequila" config) ;;
@@ -391,6 +408,7 @@ print_plan() {
     log "State      $STATE_DIR"
     log "Log        $LOG_FILE"
     [[ $MODE == play || $MODE == dry-run ]] && log "Console    $CONSOLE"
+    log "Fast cache $FAST_CACHE"
     local tag='[tequila]'
     if [[ -t 1 ]]; then tag=$'\033[1;34m[tequila]\033[0m'; fi
     printf '%s Command   ' "$tag"
@@ -410,7 +428,7 @@ check_env() {
     if ! tequila_installed && [[ $MODE != winecfg ]]; then
         warn "Tequila $TEQUILA_VERSION is not installed; run ./run.sh --update"
     fi
-    if [[ $MODE == play || $MODE == prepare || $MODE == translate ]]; then
+    if [[ $MODE == play || $MODE == prepare || $MODE == prebuild-cache ]]; then
         [[ -f $GAME_DIR/$GAME_EXE ]] || die "title not found: $GAME_DIR/$GAME_EXE"
     elif [[ ! -f $GAME_DIR/$GAME_EXE ]]; then
         warn "title not found: $GAME_DIR/$GAME_EXE (set GAME_DIR or pass a path)"
@@ -456,7 +474,11 @@ run_action() {
     find_proton
     prepare_dirs
     case $MODE in
-        play|prepare|translate|config) ensure_tequila ;;
+        prebuild-cache)
+            [[ $FAST_CACHE != off ]] ||
+                die "set FAST_CACHE=full or a size in GiB to pre-build the cache"
+            ensure_tequila ;;
+        play|prepare|config) ensure_tequila ;;
     esac
 
     local stamp
@@ -484,8 +506,8 @@ run_action() {
 
     case $MODE in
         play)      log "launching (Ctrl-C to stop) -- log: $LOG_FILE" ;;
-        prepare)   log "preparing shaders ($PREPARE_MODE) -- log: $LOG_FILE" ;;
-        translate) log "translating shaders -- log: $LOG_FILE" ;;
+        prepare)   log "preparing Native shaders and pipelines -- log: $LOG_FILE" ;;
+        prebuild-cache)  log "pre-building the Fast-Stream Cache (Ctrl-C to stop) -- log: $LOG_FILE" ;;
         config)    log "Tequila config -- log: $LOG_FILE" ;;
         winecfg)   log "winecfg -- log: $LOG_FILE" ;;
     esac
@@ -684,17 +706,6 @@ tui_task() {
 
 tui_run() { tui_task 1 run_action; }
 
-tui_prepare() {
-    local -a modes=(full balanced fast)
-    tui_menu "Prepare shaders (same prefix and cache as play)" \
-        "Full - every pipeline" "Balanced - compute and used graphics" \
-        "Fast - translate only" "Back" || return
-    (( TUI_SEL < 3 )) || return
-    MODE=prepare
-    PREPARE_MODE=${modes[TUI_SEL]}
-    tui_run
-}
-
 tui_update() { tui_task 0 download_tequila; }
 
 tui_shortcut() { tui_task 0 install_shortcut; }
@@ -705,14 +716,14 @@ tui() {
     tui_enter
     while :; do
         tui_menu "GTA VI on Linux" \
-            "Play" "Prepare shaders" "Translate shaders" "Check setup" \
+            "Play" "Prepare shaders" "Pre-build cache" "Check setup" \
             "Show command" "Wine settings" "Latest log" "Update Tequila" \
             "Create shortcut" "Quit" ||
             break
         case $TUI_SEL in
             0) MODE=play; tui_run ;;
-            1) tui_prepare ;;
-            2) MODE=translate; tui_run ;;
+            1) MODE=prepare; tui_run ;;
+            2) MODE=prebuild-cache; tui_run ;;
             3) MODE=check; tui_run ;;
             4) MODE=dry-run; tui_run ;;
             5) MODE=winecfg; tui_run ;;

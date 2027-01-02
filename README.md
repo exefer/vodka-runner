@@ -5,11 +5,11 @@ Runs the retail Xbox build `game_scarlett_master.exe` (v1.0.2.1) on Linux with
 [Tequila](https://github.com/recompdev/tequila), a Windows D3D12 compatibility
 runtime with its own desktop launcher.
 
-Tequila supplies the console-only libraries the Xbox GDK title imports
-(`xmem.dll`, `d3d12_xs.dll`, `XCRDAPI.dll`, ...) and runs the title's x86-64
-code. Its D3D12 calls are translated to Vulkan by vkd3d-proton. Tequila is a
-prebuilt release: the launcher downloads a pinned version from GitHub, verifies
-its SHA-256 and runs `tequila.exe` in the Proton prefix. Nothing is compiled.
+Tequila 2.0 runs Native only: it builds a PC program from your own copy of the
+game (`tequila/native/`) and runs it. Its D3D12 calls are translated to Vulkan
+by vkd3d-proton. The launcher downloads a pinned prebuilt release from GitHub,
+verifies its SHA-256 and runs `tequila.exe` in the Proton prefix; no Tequila
+source build is needed.
 
 ## Quick start
 
@@ -23,25 +23,28 @@ Requirements: x86-64-v3 CPU (AVX2), a Vulkan-capable GPU and driver, `bash`,
 ./run.sh --play   # launch
 ```
 
-The first launch downloads Tequila 1.1.0 (`tequila-win64.zip`, about 88 MB)
+The first launch downloads Tequila 2.0.0 (`tequila-win64.zip`, about 96 MB)
 into `./tequila`, creates the Wine prefix and installs `d3dcompiler_47` with
-winetricks. Later launches reuse `prefix/` and `state/`.
+winetricks. The first start also prepares the Native game once (see
+[Shader preparation](#shader-preparation)); keep about 7.5 GB free on the
+drive with Tequila for that. Later launches reuse `prefix/`, `state/` and the
+generated files in `tequila/native/`.
 
 ```
 tequila-runner/
 ├── run.sh        # launcher (settings at the top)
-├── tequila/      # pinned Tequila release (downloaded)
+├── tequila/      # pinned Tequila release and generated Native files
 ├── prefix/       # Proton compatdata; the Wine prefix is prefix/pfx
-├── state/        # saves (data/), shader and pipeline caches (cache/)
+├── state/        # saves (data/), shader, pipeline and stream caches (cache/)
 └── logs/         # one log per launch
 ```
 
 ## Interactive menu
 
 `./run.sh` with no arguments in a terminal opens a small menu: Play, Prepare
-shaders (full/balanced/fast), Translate shaders, Check setup, Show command,
-Wine settings, Latest log, Update Tequila, Create shortcut. `./run.sh --help`
-lists the same actions as command-line options.
+shaders, Pre-build cache, Check setup, Show command, Wine settings, Latest
+log, Update Tequila, Create shortcut. `./run.sh --help` lists the same actions
+as command-line options.
 
 ## Command line
 
@@ -50,11 +53,11 @@ lists the same actions as command-line options.
 | `--play` | launch the title |
 | `--check` | validate paths, print the plan and warnings |
 | `--dry-run` | print the exact command without starting anything |
-| `--prepare MODE` | precompile shaders: `full`, `balanced` or `fast` |
-| `--translate` | translate shaders only (no pipelines) |
+| `--prepare` | precompile Native shaders and pipelines |
+| `--prebuild-cache` | fill the Fast-Stream Cache without starting the game |
 | `--config` | print Tequila's data and cache paths |
 | `--winecfg` | open the prefix's Wine settings |
-| `--update` | download the pinned Tequila release again (preserves mods) |
+| `--update` | download the pinned Tequila release again (preserves mods and local files) |
 | `--shortcut` | install a desktop entry and the game icon |
 | `--log` | show the newest launch log |
 | `--console PROFILE` | `series-x` (default) or `series-s` |
@@ -75,27 +78,52 @@ ImageMagick is available; without a game icon the entry uses
 
 ## Shader preparation
 
-`--prepare MODE` runs
-`tequila.exe prepare-shaders <game dir> --prepare-mode MODE`. It writes
-`state/cache/shaders` using the same prefix and cache as gameplay, so the first
-launch does not translate shaders while it plays:
+Tequila 2.0 is Native only. On its first start it prepares the game once from
+your own files: it converts the game's shaders to PC programs in
+`tequila/native/render.pack` (about ten minutes on a fast CPU) and builds
+pipelines for your GPU into `state/cache/pipelines/pc/` (a few minutes up to
+half an hour). You can stop at any time; what is made is kept and the next
+start goes on from there. Later starts have nothing to prepare.
 
-- `full` — request a host pipeline for every translated shader
-- `balanced` — also warm compute and shaders from previously drawn pipelines
-- `fast` — translate shaders without preparing pipelines
+Updating to Tequila 2.0.0 reconverts `render.pack` once because the shader
+recipe changed, and an existing Fast-Stream Cache rebuilds from the start for
+the new LZ4 layout. Existing saves, settings, bindings and mods are kept.
 
-`--translate` translates the title's shaders and reports what the translator
-cannot handle yet, without creating pipelines. Preparation takes a while once;
-the cache survives updating the launcher and `prefix/`.
+`--prepare` runs `tequila.exe prepare-shaders <game dir>` with the same prefix,
+game files and cache as play, without starting the game. Extra arguments after
+`--` go to Tequila, for example `./run.sh --prepare -- --jobs 8`.
+
+## Fast-Stream Cache
+
+Off by default. `FAST_CACHE=full` caches every texture (about 90 GB);
+a number such as `FAST_CACHE=32` caps the cache at that many GiB.
+`--prebuild-cache` fills it before you play:
+
+```bash
+FAST_CACHE=full ./run.sh --prebuild-cache
+FAST_CACHE=full ./run.sh --play
+```
+
+Play uses the cache only when `FAST_CACHE` is not `off`. To keep it on (also
+for the menu and the desktop shortcut), change the default in the `CONFIG`
+block of `run.sh`. Ctrl-C stops a pre-build; the next one resumes. Tequila
+bypasses the cache while texture-changing mods are active, and
+`--prebuild-cache` refuses to run with them. `LARP_PC_GDEFLATE_DIR` moves the
+cache to another folder.
 
 ## Mods
 
-Native mods (`.dll`, `.asi`) go in `tequila/mods/` beside `tequila.exe`.
-Tequila's mod manager stores disabled mods in `tequila/mods/disabled/`.
-`--update` and automatic release updates replace the pinned Tequila files but
-carry over `tequila/mods/` and other user-added files in `tequila/` (such as
-`bindings.ini`, VISE plugins, scripts and settings). Delete `tequila/` to
-return to a clean release without local mods.
+Native mods (`.dll`, `.asi`) go in `tequila/mods/` beside `tequila.exe`;
+Tequila also loads Native-shipped mods from `tequila/native/mods/`.
+Tequila's mod manager stores disabled mods in `tequila/mods/disabled/`, and
+the 2.0.0 release includes the Mod Tool in `tequila/tools/`.
+`--update` and automatic release updates replace the release files, docs,
+licenses, runtime files in `tequila/native/`, `scripts/`, `tools/` and
+`benchmark/` from the new archive, but carry over `tequila/mods/`,
+`tequila/native/mods/`, generated Native files (`render.pack`,
+`render.pipelines`, `tequila.exe`), `bindings.ini`, VISE plugins, local
+settings and logs. Delete `tequila/` to return to a clean release without local
+mods or generated shaders.
 
 ## Settings
 
@@ -104,7 +132,7 @@ environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TEQUILA_VERSION` | `1.1.0` | pinned Tequila release version to download |
+| `TEQUILA_VERSION` | `2.0.0` | pinned Tequila release version to download |
 | `TEQUILA_DIR` | `./tequila` | downloaded release folder |
 | `PROTON_DIR` | newest `proton-wineland-*` | Proton build to run |
 | `STEAM_DIR` | `~/.steam/root` | Steam installation (for Proton discovery) |
@@ -112,6 +140,7 @@ environment:
 | `GAME_DIR` | `../$GAME_NAME`, else `~/Games/$GAME_NAME` | read-only game folder |
 | `GAME_EXE` | `game_scarlett_master.exe` | title executable |
 | `CONSOLE` | `series-x` | console model passed to the title |
+| `FAST_CACHE` | `off` | Fast-Stream Cache |
 | `PREFIX_DIR` | `./prefix` | Proton compatdata (Wine prefix in `prefix/pfx`) |
 | `STATE_DIR` | `./state` | saves and caches |
 | `LOG_DIR` | `./logs` | one log per launch |
@@ -125,7 +154,8 @@ PROTON_DIR="$HOME/.steam/root/compatibilitytools.d/proton-wineland-11.0-20261211
 Optional Tequila runtime folders accept absolute Linux paths and are translated
 to Windows paths before launch: `LARP_DLSS_PATH`, `LARP_FSR_PATH`,
 `LARP_DLSS_INT8_DIR`, `LARP_STREAMLINE_DIR`, `LARP_XESS_PATH`, `LARP_SDL_PATH`,
-`LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`.
+`LARP_MODS_DIR`, `LARP_MNK_BINDINGS`, `LARP_MFG_UNLOCKER`, `LARP_LOG_FILE`,
+`LARP_PC_GDEFLATE_DIR`.
 `LARP_DLSS_PATH` defaults to
 `$HOME/.local/share/proton/components/dlss/310.9.16`,
 `LARP_FSR_PATH` and `LARP_XESS_PATH` to
@@ -133,7 +163,9 @@ to Windows paths before launch: `LARP_DLSS_PATH`, `LARP_FSR_PATH`,
 `C:\windows\system32\umu\OptiScaler\streamline`.
 `LARP_OWNED` defaults to
 `9PN4LLBR8RCH,9PLVSSH8849X` (store add-ons the user owns). Other `LARP_*` and
-`TEQUILA_*` tuning variables are passed through unchanged.
+`TEQUILA_*` tuning variables are passed through unchanged, except the
+Fast-Stream Cache variables set by `FAST_CACHE` (`LARP_PC_GDEFLATE_CACHE`,
+`LARP_PC_GDEFLATE_ENCODE`, `LARP_PC_GDEFLATE_GB`).
 
 ## Prefix, state and the game folder
 
@@ -143,8 +175,11 @@ stays beside `run.sh`:
 | Path | Contents |
 | --- | --- |
 | `prefix/` | Proton compatdata; **the Wine prefix is `prefix/pfx`** |
+| `tequila/native/` | Tequila's Native runtime files plus generated `render.pack`, `render.pipelines` and `tequila.exe` |
 | `state/cache/shaders/` | Tequila's translated shader cache |
-| `state/cache/pipelines/` | Tequila and vkd3d-proton pipeline cache |
+| `state/cache/pipelines/` | Tequila and vkd3d-proton pipeline caches, including `pc/` |
+| `state/cache/dstorage/` | textures Native keeps unpacked |
+| `state/cache/gdeflate/` | the Fast-Stream Cache |
 | `state/data/` | the title's saves and settings (keep) |
 | `logs/` | one log per launch |
 
@@ -196,5 +231,6 @@ exit status is the title's.
   x86-64-v3 CPU.
 - **Black window or wrong frames** — try `--console series-x` (default) and
   update `TEQUILA_VERSION`; review `logs/<date>.log` for skip and failure lines.
-- **First launch is slow** — shader translation and pipeline building; run
-  `./run.sh --prepare balanced` ahead of time to move that work offline.
+- **First launch is slow** — Native converts the game's shaders and builds
+  pipelines once; run `./run.sh --prepare` ahead of time to do that before
+  playing. Allow about 7.5 GB free on the drive with Tequila.
